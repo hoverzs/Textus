@@ -265,3 +265,15 @@ def test_sermon_workshop_shell_renders_the_section_last():
     src = (ROOT / "sermon_workshop_ui.py").read_text(encoding="utf-8")
     shell = src.split("def render_sermon_workshop_shell", 1)[1].split("__all__", 1)[0]
     assert shell.index("render_flat_developed_outline_section(") < shell.index("render_igefalat_aid_section()")
+
+
+def test_source_links_shortened_and_ai_note_not_repeating_title():
+    from igefalat_aid_ui import AI_NOTE, shorten_source_links
+
+    assert not AI_NOTE.startswith("MI-vel feldolgozott")
+    url = "https://igefalat.lutheran.hu/%C3%93SZ/1%20-%20T%C3%B3ra/2M%C3%B3z%2019%2C3-8.odt"
+    lit = "- [F5] Spinetoli: Lukács (Agapé vagy http://www.mek.iif.hu/porta/lukacs)"
+    out = shorten_source_links(f"- [SZ2] Szakács Tamás, „Cím”, 2014. {url}\n{lit}")
+    assert f"[megnyitás](<{url}>)" in out
+    assert out.count("%C3%93SZ") == 1  # only inside the link target, not as visible text
+    assert lit in out  # literature URLs untouched

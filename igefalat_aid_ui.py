@@ -27,11 +27,20 @@ AUTHORSHIP_NOTE = (
     "szakirodalom alapján (igefalat.lutheran.hu)."
 )
 AI_NOTE = (
-    "MI-vel feldolgozott szakmai segédanyag: gondolkodási támpont, nem kész prédikáció. "
+    "Gondolkodási támpont, nem kész prédikáció. "
     "A [SZ] jelölés Szakács Tamás jegyzeteire, az [F] a szakirodalomra utal; az [MI] jelölésű "
     "pontok a modell saját továbbgondolásai. A hivatkozásokat érdemes ellenőrizni."
 )
 _KIND_LABELS = {"exact": "pontos egyezés", "overlap": "átfedő textus"}
+_IGEFALAT_URL = re.compile(r"https?://igefalat\.lutheran\.hu/\S+")
+
+
+def shorten_source_links(sources: str) -> str:
+    """A hosszú, %-kódolt igefalat.lutheran.hu fájlcímek helyett rövid „megnyitás” link.
+
+    A szakirodalom (rövid, olvasható) webcímei változatlanok maradnak.
+    """
+    return _IGEFALAT_URL.sub(lambda m: f"[megnyitás](<{m.group(0)}>)", sources)
 
 
 def _current_passage() -> str:
@@ -119,7 +128,7 @@ def render_igefalat_aid_section() -> None:
         sources = aid.sources_markdown
         if sources:
             with st.expander("Forrásjegyzék", expanded=False):
-                st.markdown(sources)
+                st.markdown(shorten_source_links(sources))
 
 
-__all__ = ["AI_NOTE", "AUTHORSHIP_NOTE", "demote_headings", "render_igefalat_aid_section"]
+__all__ = ["AI_NOTE", "AUTHORSHIP_NOTE", "demote_headings", "render_igefalat_aid_section", "shorten_source_links"]
