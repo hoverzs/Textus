@@ -13109,6 +13109,13 @@ def render_sermon_workshop_shell(
     st.divider()
     render_flat_developed_outline_section(generate_fn=generate_fn)
 
+    # IgeFalatok (2026-12-09): retrieval-only segédanyag a saját vázlat mellett;
+    # nincs MI-hívás, és a fenti szakaszok állapotát nem érinti.
+    st.divider()
+    from igefalat_aid_ui import render_igefalat_aid_section
+
+    render_igefalat_aid_section()
+
 
 __all__ = [
     "render_sermon_workshop_shell",
