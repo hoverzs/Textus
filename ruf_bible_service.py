@@ -223,8 +223,10 @@ def parse_bible_reference(reference: str) -> ParsedReference:
     raw = (reference or "").strip()
     if not raw:
         raise ValueError("Add meg az igehelyet (pl. Júd 24–25 vagy Jn 3,16).")
+    from bible_reference_input import normalize_reference_input
+
     cleaned = (
-        raw.replace("–", "-")
+        normalize_reference_input(raw).replace("–", "-")
         .replace("—", "-")
         .replace("−", "-")
         .replace("‐", "-")

@@ -74,6 +74,24 @@ class CanonicalReference:
         raw = (text or "").strip()
         if not raw:
             raise CanonicalReferenceError("Empty reference string.")
+        try:
+            return cls._parse_normalized(raw, text)
+        except CanonicalReferenceError:
+            # Tűrő második kísérlet a nem előírásszerű felhasználói bemenetre
+            # (Rm 8,28; I. Kor 13; Mt 5,1-12a; Lk 6 39) -- a pontos alakok,
+            # pl. az OSIS ``Luke.6.39``, változatlanul az első úton mennek.
+            from bible_reference_input import normalize_reference_input
+
+            tolerant = normalize_reference_input(raw)
+            if tolerant and tolerant != raw:
+                try:
+                    return cls._parse_normalized(tolerant, text)
+                except CanonicalReferenceError:
+                    pass
+            raise
+
+    @classmethod
+    def _parse_normalized(cls, raw: str, text: str) -> CanonicalReference:
         normalized = _normalize_dashes(raw)
         normalized = re.sub(r"\s+", " ", normalized).strip()
 

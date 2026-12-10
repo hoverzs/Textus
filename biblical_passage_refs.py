@@ -53,7 +53,9 @@ def is_valid_chapter_range_reference(reference: str) -> bool:
 
 
 def passage_span(reference: str | None) -> PassageSpan | None:
-    raw = str(reference or "").strip()
+    from bible_reference_input import normalize_reference_input
+
+    raw = normalize_reference_input(reference)
     if not raw:
         return None
     cross_chapter = re.fullmatch(r"\s*(.+?)\s+(\d+),(\d+)-(\d+),(\d+)\s*", raw)
@@ -82,6 +84,14 @@ def passage_span(reference: str | None) -> PassageSpan | None:
             return None
         if start.book.code != end.book.code:
             return None
+        if start.book.single_chapter:  # Júd 24-25: egyfejezetes könyvnél a számok versek
+            return PassageSpan(
+                book_code=start.book.code,
+                start_chapter=1,
+                start_verse=int(start_chapter),
+                end_chapter=1,
+                end_verse=int(end_chapter),
+            )
         return PassageSpan(
             book_code=start.book.code,
             start_chapter=int(start_chapter),
