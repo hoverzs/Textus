@@ -92,6 +92,11 @@ def get_default_sermon_workshop() -> dict[str, Any]:
         # nem írja, a vázlatmotor nem olvassa. A régi `entry_point` /
         # `sermon_path` / `christ_centered_arc` / `closing` / `human_condition`
         # / `listener_tension` mezők VÁLTOZATLANUL az aktív rendszer forrásai.
+        "outline_model": "seven_point",
+        "flexible_outlines": normalize_flexible_outlines(None),
+        **{f"flexible_{kind}": {"simple": None, "custom": None}
+           for kind in ("point_candidates", "refinement_candidates", "blueprints",
+                        "developed_candidates", "developed_outlines")},
         "arc": get_default_arc(),
         # RESET 2A (2026-08-18): a kanonikus `arc`-ra EGYÜTTESEN vonatkozó
         # frissesség-/eredet-metaadat — külön mező, nem egy pont belseje.
@@ -1356,6 +1361,11 @@ def normalize_sermon_workshop(data: Any) -> dict[str, Any]:
             data.get("sermon_main_idea_approved_context_hash")
         ),
         # ÚJ, additív mező — ld. get_default_sermon_workshop() megjegyzését.
+        "outline_model": normalize_outline_model(data.get("outline_model")),
+        "flexible_outlines": normalize_flexible_outlines(data.get("flexible_outlines")),
+        **{f"flexible_{kind}": normalize_flexible_results(data.get(f"flexible_{kind}"))
+           for kind in ("point_candidates", "refinement_candidates", "blueprints",
+                        "developed_candidates", "developed_outlines")},
         "arc": normalize_arc(data.get("arc")),
         # RESET 2A: ugyanúgy additív, önálló mezők — nem az `arc` alstruktúrái.
         "arc_meta": normalize_arc_meta(data.get("arc_meta")),
@@ -3927,6 +3937,274 @@ def update_arc_point(
     return point
 
 
+
+OUTLINE_MODELS = ("seven_point", "simple", "custom")
+FLEXIBLE_OUTLINE_AI_NOTICE = (
+    "Az egyszerű és a saját vázlat MI-műveletei a rugalmas "
+    "vázlatszerkesztőben érhetők el."
+)
+
+
+def normalize_outline_model(raw: Any) -> str:
+    return raw if isinstance(raw, str) and raw in OUTLINE_MODELS else "seven_point"
+
+
+
+def is_flexible_outline(session_state: Mapping[str, Any]) -> bool:
+    workshop = session_state.get(SERMON_WORKSHOP_KEY)
+    if not isinstance(workshop, dict):
+        return False
+    return normalize_outline_model(workshop.get("outline_model")) != "seven_point"
+
+
+def normalize_flexible_outlines(raw: Any) -> dict[str, list[dict[str, str]]]:
+    data = raw if isinstance(raw, dict) else {}
+    defaults = {
+        "simple": [
+            {"id": f"simple_{index}", "title": title, "text": ""}
+            for index, title in enumerate(
+                ("Bevezetés", "Igemagyarázat", "Alkalmazás", "Befejezés"), start=1
+            )
+        ],
+        "custom": [],
+    }
+    result = {}
+    for model, default in defaults.items():
+        points = data.get(model)
+        if not isinstance(points, list):
+            points = default
+        normalized = []
+        used = set()
+        reserved = {_as_str(p.get("id")) for p in points if isinstance(p, dict)}
+        for index, point in enumerate(points):
+            if not isinstance(point, dict):
+                continue
+            point_id = _as_str(point.get("id"))
+            if not point_id or point_id in used:
+                # Deterministic repair keeps autosave fingerprints stable.
+                point_id = f"recovered_{model}_{index}"
+                while point_id in used or point_id in reserved:
+                    point_id += "_"
+            used.add(point_id)
+            normalized.append({
+                "id": point_id,
+                "title": _as_str(point.get("title")),
+                "text": _as_str(point.get("text")),
+            })
+        result[model] = normalized
+    return result
+
+
+def set_outline_model(session_state: MutableMapping[str, Any], model: str) -> None:
+    if model not in OUTLINE_MODELS:
+        raise ValueError("Ismeretlen vázlatmodell")
+    ensure_sermon_workshop_state(session_state)["outline_model"] = model
+
+
+def _flexible_points(session_state: MutableMapping[str, Any], model: str) -> list[dict[str, str]]:
+    if model not in ("simple", "custom"):
+        raise ValueError("Ez a művelet rugalmas vázlatmodellt igényel")
+    return ensure_sermon_workshop_state(session_state)["flexible_outlines"][model]
+
+
+def add_flexible_outline_point(session_state: MutableMapping[str, Any], model: str) -> str:
+    points = _flexible_points(session_state, model)
+    point_id = str(uuid.uuid4())
+    points.append({"id": point_id, "title": "Új pont", "text": ""})
+    return point_id
+
+
+def update_flexible_outline_point(
+    session_state: MutableMapping[str, Any], model: str, point_id: str,
+    *, title: str, text: str,
+) -> None:
+    points = _flexible_points(session_state, model)
+    point = next((p for p in points if p["id"] == point_id), None)
+    if point is None:
+        raise ValueError("Ismeretlen vázlatpont")
+    point.update(title=_as_str(title), text=_as_str(text))
+
+
+def move_flexible_outline_point(
+    session_state: MutableMapping[str, Any], model: str, point_id: str, offset: int,
+) -> None:
+    if offset not in (-1, 1):
+        raise ValueError("A pont egy hellyel mozgatható")
+    points = _flexible_points(session_state, model)
+    index = next((i for i, p in enumerate(points) if p["id"] == point_id), None)
+    if index is None:
+        raise ValueError("Ismeretlen vázlatpont")
+    target = index + offset
+    if 0 <= target < len(points):
+        points[index], points[target] = points[target], points[index]
+
+
+def delete_flexible_outline_point(
+    session_state: MutableMapping[str, Any], model: str, point_id: str,
+) -> None:
+    points = _flexible_points(session_state, model)
+    points[:] = [p for p in points if p["id"] != point_id]
+
+
+
+def flexible_outline_snapshot(
+    state: Mapping[str, Any],
+) -> tuple[str, list[dict[str, str]]]:
+    sw = state.get(SERMON_WORKSHOP_KEY)
+    sw = sw if isinstance(sw, dict) else {}
+    model = normalize_outline_model(sw.get("outline_model"))
+    points = normalize_flexible_outlines(sw.get("flexible_outlines"))
+    return model, points.get(model, [])
+
+def flexible_outline_hash(state: Mapping[str, Any]) -> str:
+    import hashlib
+    import json
+    model, points = flexible_outline_snapshot(state)
+    payload = [model, points, state.get("last_igehely") or state.get("igehely_input"),
+               state.get("passage_text") or state.get("passage_text_input")]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode()).hexdigest()
+
+# ---------------------------------------------------------------------------
+# Saját homiletikai modellek (sablonok) és alapértelmezett modell.
+# Felhasználói szintű munkamenet-adat (NEM a prédikáció része): az „Új munka”
+# és a projektváltás nem törli; a „Munkamenet mentése” JSON-fájl viszi.
+# A sablon csak a szerkezetet (pontcímeket) tárolja, tartalmat soha.
+# ---------------------------------------------------------------------------
+OUTLINE_TEMPLATES_KEY = "outline_templates"
+DEFAULT_OUTLINE_MODEL_KEY = "default_outline_model"
+_TEMPLATE_PREFIX = "template:"
+_MAX_TEMPLATES = 50
+_MAX_TEMPLATE_POINTS = 40
+
+
+def normalize_outline_templates(raw: Any) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        template_id = _as_str(item.get("id")).strip()
+        name = _as_str(item.get("name")).strip()[:80]
+        titles = item.get("titles")
+        titles = [_as_str(t).strip()[:200] for t in titles if isinstance(t, str)] if isinstance(titles, list) else []
+        titles = [t for t in titles if t][:_MAX_TEMPLATE_POINTS]
+        if not template_id or template_id in seen or not name or not titles:
+            continue
+        seen.add(template_id)
+        result.append({"id": template_id, "name": name, "titles": titles})
+        if len(result) >= _MAX_TEMPLATES:
+            break
+    return result
+
+
+def outline_templates(state: MutableMapping[str, Any]) -> list[dict[str, Any]]:
+    templates = normalize_outline_templates(state.get(OUTLINE_TEMPLATES_KEY))
+    state[OUTLINE_TEMPLATES_KEY] = templates
+    return templates
+
+
+def normalize_default_outline_model(raw: Any, templates: list[dict[str, Any]]) -> str:
+    if isinstance(raw, str) and raw in OUTLINE_MODELS:
+        return raw
+    if isinstance(raw, str) and raw.startswith(_TEMPLATE_PREFIX):
+        if any(_TEMPLATE_PREFIX + t["id"] == raw for t in templates):
+            return raw
+    return "seven_point"
+
+
+def default_outline_model_options(state: MutableMapping[str, Any]) -> list[str]:
+    return list(OUTLINE_MODELS) + [_TEMPLATE_PREFIX + t["id"] for t in outline_templates(state)]
+
+
+def save_outline_template(state: MutableMapping[str, Any], name: str) -> str | None:
+    """A jelenlegi saját vázlat pontcímeiből sablont ment (azonos név = felülírás)."""
+    name = _as_str(name).strip()[:80]
+    titles = [p["title"].strip() for p in _flexible_points(state, "custom") if p["title"].strip()]
+    if not name or not titles:
+        return None
+    templates = outline_templates(state)
+    existing = next((t for t in templates if t["name"].casefold() == name.casefold()), None)
+    if existing is not None:
+        existing["titles"] = titles[:_MAX_TEMPLATE_POINTS]
+        return existing["id"]
+    if len(templates) >= _MAX_TEMPLATES:
+        return None
+    template_id = str(uuid.uuid4())
+    templates.append({"id": template_id, "name": name, "titles": titles[:_MAX_TEMPLATE_POINTS]})
+    return template_id
+
+
+def delete_outline_template(state: MutableMapping[str, Any], template_id: str) -> None:
+    state[OUTLINE_TEMPLATES_KEY] = [t for t in outline_templates(state) if t["id"] != template_id]
+    if state.get(DEFAULT_OUTLINE_MODEL_KEY) == _TEMPLATE_PREFIX + template_id:
+        state[DEFAULT_OUTLINE_MODEL_KEY] = "seven_point"
+
+
+def apply_outline_template(state: MutableMapping[str, Any], template_id: str) -> bool:
+    """A saját vázlatot a sablon üres pontjaira cseréli, és a saját modellre vált.
+    A korábbi saját-modell MI-eredmények a lecserélt pontokhoz tartoztak, ezért törlődnek."""
+    template = next((t for t in outline_templates(state) if t["id"] == template_id), None)
+    if template is None:
+        return False
+    sw = ensure_sermon_workshop_state(state)
+    sw["flexible_outlines"]["custom"] = [
+        {"id": str(uuid.uuid4()), "title": title, "text": ""} for title in template["titles"]
+    ]
+    for kind in ("point_candidates", "refinement_candidates", "blueprints",
+                 "developed_candidates", "developed_outlines"):
+        sw["flexible_" + kind]["custom"] = None
+    sw["outline_model"] = "custom"
+    return True
+
+
+def apply_default_outline_model(state: MutableMapping[str, Any]) -> None:
+    """Új (üres) munkánál a felhasználó alapértelmezett modelljét állítja be."""
+    default = normalize_default_outline_model(
+        state.get(DEFAULT_OUTLINE_MODEL_KEY), outline_templates(state))
+    if default.startswith(_TEMPLATE_PREFIX):
+        apply_outline_template(state, default[len(_TEMPLATE_PREFIX):])
+    else:
+        ensure_sermon_workshop_state(state)["outline_model"] = default
+
+
+def normalize_flexible_results(raw: Any) -> dict[str, Any]:
+    data = raw if isinstance(raw, dict) else {}
+    return {model: data.get(model) if isinstance(data.get(model), dict) else None
+            for model in ("simple", "custom")}
+
+def accept_flexible_suggestion(
+    state: MutableMapping[str, Any], kind: str
+) -> bool:
+    if kind not in ("point_candidates", "refinement_candidates", "developed_candidates"):
+        raise ValueError("Ismeretlen javaslat")
+    sw = ensure_sermon_workshop_state(state)
+    model, points = flexible_outline_snapshot(state)
+    candidate = sw["flexible_" + kind].get(model)
+    if not candidate or candidate.get("context_hash") != flexible_outline_hash(state):
+        return False
+    if kind == "developed_candidates":
+        outline = candidate.get("outline")
+        movements = outline.get("movements") if isinstance(outline, dict) else None
+        if not isinstance(movements, list) or [m.get("key") for m in movements] != [p["id"] for p in points]:
+            return False
+        sw["flexible_developed_outlines"][model] = outline
+    elif kind == "point_candidates":
+        suggestions = candidate.get("points")
+        if not isinstance(suggestions, list) or [p.get("id") for p in suggestions] != [p["id"] for p in points]:
+            return False
+        for point, suggestion in zip(points, suggestions):
+            point["text"] = suggestion["text"]
+        sw["flexible_outlines"][model] = points
+    else:
+        point = next((p for p in points if p["id"] == candidate.get("id")), None)
+        if point is None:
+            return False
+        point["text"] = candidate["text"]
+        sw["flexible_outlines"][model] = points
+    sw["flexible_" + kind][model] = None
+    return True
+
+
 __all__ = [
     "SERMON_WORKSHOP_KEY",
     "get_default_sermon_workshop",
@@ -3971,6 +4249,27 @@ __all__ = [
     "update_developed_outline_movement_field",
     "migrate_legacy_arc_fields",
     "update_arc_point",
+    "OUTLINE_MODELS",
+    "normalize_outline_model",
+    "normalize_flexible_outlines",
+    "set_outline_model",
+    "add_flexible_outline_point",
+    "update_flexible_outline_point",
+    "move_flexible_outline_point",
+    "delete_flexible_outline_point",
+    "flexible_outline_snapshot",
+    "flexible_outline_hash",
+    "OUTLINE_TEMPLATES_KEY",
+    "DEFAULT_OUTLINE_MODEL_KEY",
+    "normalize_outline_templates",
+    "outline_templates",
+    "normalize_default_outline_model",
+    "default_outline_model_options",
+    "save_outline_template",
+    "delete_outline_template",
+    "apply_outline_template",
+    "apply_default_outline_model",
+    "accept_flexible_suggestion",
     "add_approved_sermon_decision",
     "accept_workshop_proposal",
     "section_has_accepted_content",

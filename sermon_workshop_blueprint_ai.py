@@ -50,6 +50,8 @@ context_fresh`/`build_blueprint_generation_context`.
 
 from __future__ import annotations
 
+from sermon_workshop_data import is_flexible_outline, flexible_outline_snapshot, flexible_outline_hash, ensure_sermon_workshop_state
+
 import hashlib
 import json
 import re
@@ -729,14 +731,14 @@ class BlueprintValidationResult:
 
 
 def _validate_movements(
-    movements_raw: Any, *, mode: str
+    movements_raw: Any, *, mode: str, flexible_sources: frozenset[str] = frozenset()
 ) -> tuple[list[dict[str, Any]] | None, str]:
     """A mozgáslista SZIGORÚ szerkezeti validálása a mód szerint.
 
     Visszatérés: `(movements, "")` sikernél, `(None, reason)` hibánál."""
     if not isinstance(movements_raw, list) or not movements_raw:
         return None, "empty_movements"
-    if len(movements_raw) > _MOVEMENTS_MAX:
+    if mode != "flexible" and len(movements_raw) > _MOVEMENTS_MAX:
         return None, "too_many_movements"
 
     movements: list[dict[str, Any]] = []
@@ -747,6 +749,13 @@ def _validate_movements(
         if not isinstance(key, str) or not key.strip():
             return None, "invalid_movement_key"
         grounded_in = _clean_str_list(item.get("grounded_in"))
+        if mode == "flexible":
+            # A rugalmas pontoknak nincs `arc.*` megfelelője; élő válaszban a
+            # modell saját forrásmegjelölést írt ide. Csak az a hivatkozás
+            # maradhat, amelynek forrása NEM üres és ténylegesen a promptban
+            # volt (`flexible_sources`); minden más — kitalált, `arc.*`, vagy a
+            # promptból hiányzó `text_summary.*`/`raw.*` — megalapozatlan, ezért elhagyjuk.
+            grounded_in = [token for token in grounded_in if token in flexible_sources]
         for token in grounded_in:
             if token not in ALLOWED_GROUNDED_IN:
                 return None, "invalid_grounded_in"
@@ -763,6 +772,8 @@ def _validate_movements(
     if len(set(keys)) != len(keys):
         return None, "duplicate_movement_keys"
 
+    if mode == "flexible":
+        return movements, ""
     if mode == "seven_point":
         # Pontosan a hét kanonikus kulcs, pontosan kanonikus sorrendben.
         if keys != list(_ARC_POINT_KEYS):
@@ -803,7 +814,10 @@ def _validate_movements(
     return movements, ""
 
 
-def validate_blueprint_response(raw: Any) -> BlueprintValidationResult:
+def validate_blueprint_response(
+    raw: Any, *, expected_points: list[dict[str, str]] | None = None,
+    flexible_sources: frozenset[str] = frozenset(),
+) -> BlueprintValidationResult:
     """SZIGORÚ szemantikai validáció — nem elég, hogy dict érkezett.
 
     Biztonságos NORMALIZÁLÁS megengedett (trimmelés, nem-string
@@ -860,10 +874,32 @@ def validate_blueprint_response(raw: Any) -> BlueprintValidationResult:
     mode = str(structure_raw.get("mode") or "").strip()
     if mode not in STRUCTURE_MODES:
         return BlueprintValidationResult(ok=False, reason="invalid_mode")
-    if _VERDICT_TO_MODE[verdict] != mode:
+    if expected_points is None and _VERDICT_TO_MODE[verdict] != mode:
         return BlueprintValidationResult(ok=False, reason="verdict_mode_mismatch")
 
-    movements, reason = _validate_movements(structure_raw.get("movements"), mode=mode)
+    if expected_points is not None:
+        raw_movements = structure_raw.get("movements")
+        expected_ids = [p["id"] for p in expected_points]
+        expected_titles = [p.get("title") for p in expected_points]
+        # Élő Gemini-válaszban a modell a pont CÍMÉT írta `key`-nek az
+        # azonosító helyett. Ha a címek pontosan, sorrendhelyesen egyeznek
+        # (és egyediek), az azonosítóra cseréljük — más eltérés továbbra is hiba.
+        if (
+            isinstance(raw_movements, list)
+            and len(set(expected_titles)) == len(expected_titles)
+            and [m.get("key") for m in raw_movements if isinstance(m, dict)] == expected_titles
+            and len(raw_movements) == len(expected_ids)
+        ):
+            raw_movements = [dict(m, key=pid) for m, pid in zip(raw_movements, expected_ids)]
+        if mode != "custom" or not expected_ids or not isinstance(raw_movements, list) or (
+            [m.get("key") for m in raw_movements if isinstance(m, dict)] != expected_ids
+            or len(raw_movements) != len(expected_ids)
+        ):
+            return BlueprintValidationResult(ok=False, reason="flexible_structure_mismatch")
+        movements, reason = _validate_movements(
+            raw_movements, mode="flexible", flexible_sources=flexible_sources)
+    else:
+        movements, reason = _validate_movements(structure_raw.get("movements"), mode=mode)
     if movements is None:
         return BlueprintValidationResult(ok=False, reason=reason)
 
@@ -941,6 +977,50 @@ def generate_sermon_blueprint(
     belül) — a globális `GEMINI_COOLDOWN_S` két LOGIKAILAG FÜGGETLEN
     felhasználói hívás közé való, nem egyetlen gombnyomás belső,
     láncolt lépései közé."""
+    if is_flexible_outline(session_state):
+        model, points = flexible_outline_snapshot(session_state)
+        if not points:
+            return BlueprintOutcome(ok=False, status="error", error_message="Előbb adj hozzá vázlatpontot.")
+        context = build_blueprint_generation_context(session_state)
+        missing = context.missing_required_fields()
+        if missing:
+            return BlueprintOutcome(ok=False, status="error", error_message="Hiányzik: " + ", ".join(missing))
+        # Forrásazonosító csak a promptban ténylegesen átadott, nem üres mezőre mutathat.
+        sources = {"text_main_idea": context.text_main_idea, "sermon_main_idea": context.sermon_main_idea}
+        flexible_sources = frozenset(k for k, v in sources.items() if v)
+        labels = {"text_main_idea": "A TEXTUS FŐ GONDOLATA", "sermon_main_idea": "AZ IGEHIRDETÉS FÓKUSZMONDATA"}
+        source_lines = "".join(f"{labels[k]} [{k}]: {v}\n" for k, v in sources.items() if v)
+        grounding_rule = (
+            "A `grounded_in` lista üres is lehet; ha kitöltöd, csak ezeket az azonosítókat használd: "
+            + ", ".join(sorted(flexible_sources)) + "."
+            if flexible_sources else "A `grounded_in` lista minden mozgásnál legyen üres."
+        )
+        prompt = (f"IGEHELY: {context.reference}\nSZÖVEG: {context.passage_text}\n"
+                  + source_lines +
+                  "Készíts tervrajzot a pontosan megadott pontokhoz. recommended_structure.mode=custom; "
+                  "movements kulcsai és sorrendje kötött: minden movement `key` mezője a megfelelő pont `id` "
+                  "értéke legyen pontosan (nem a címe). " + grounding_rule
+                  + " A meglévő szövegeket vedd figyelembe.\n"
+                  + json.dumps(points, ensure_ascii=False))
+        try:
+            raw = generate_fn(prompt, tab_label="Igehirdetési tervrajz", use_cache=False,
+                              system_bundle="Tömör, szöveghű magyar homiletikai tervrajz. Kizárólag a sémának megfelelő JSON.",
+                              include_brevity_directive=False, response_mime_type="application/json",
+                              response_schema=BLUEPRINT_RESPONSE_SCHEMA, bypass_cooldown=bypass_cooldown,
+                              truncation_notice_mode="never")
+            result = validate_blueprint_response(raw, expected_points=points,
+                                                 flexible_sources=flexible_sources)
+        except Exception:
+            result = BlueprintValidationResult(ok=False, reason="generate_failed")
+        if not result.ok or result.blueprint is None:
+            return BlueprintOutcome(ok=False, status="error", reason=result.reason,
+                                    error_message="A tervrajz szerkezete hibás; a korábbi tartalom megmaradt.")
+        ensure_sermon_workshop_state(session_state)["flexible_blueprints"][model] = {
+            "blueprint": result.blueprint, "context_hash": flexible_outline_hash(session_state),
+            "source_hash": context.context_hash}
+        return BlueprintOutcome(ok=True, status="generated", blueprint=result.blueprint,
+                                context_hash=flexible_outline_hash(session_state))
+
     context = build_blueprint_generation_context(session_state)
     missing = context.missing_required_fields()
     if missing:

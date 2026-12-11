@@ -50,9 +50,14 @@ from textus_workshop_ui import (
 )
 from sermon_workshop_data import (
     SERMON_WORKSHOP_KEY,
+    apply_default_outline_model,
     ensure_sermon_workshop_state,
     get_default_sermon_workshop,
     normalize_sermon_workshop,
+)
+from user_preferences_storage import (
+    clear_user_preferences,
+    load_user_preferences_into_session,
 )
 from sermon_workshop_ui import flush_sermon_workshop_from_widgets, render_sermon_workshop_shell
 from writing_desk_chat import (
@@ -5257,6 +5262,29 @@ def _owner_sub() -> str | None:
     return sub or None
 
 
+def _sync_user_preferences() -> None:
+    """Fiókszintű preferenciák (saját homiletikai modellek, alapértelmezett
+    vázlatmodell): bejelentkezett felhasználónál felhasználónként egyszer
+    betöltés; vendégnél (és kijelentkezés után) semmi nem marad a munkamenetben.
+    Projekt- és munkamenet-fájl betöltése ezeket nem érinti."""
+    owner = _owner_sub()
+    if not owner:
+        clear_user_preferences(st.session_state)
+        return
+    if not load_user_preferences_into_session(st.session_state, owner):
+        return
+    # Friss, érintetlen munkánál a mentett alapértelmezett modell azonnal érvényes.
+    untouched = (
+        not (st.session_state.get("current_project_id") or "").strip()
+        and not _workspace_has_substantive_content()
+        and normalize_sermon_workshop(st.session_state.get(SERMON_WORKSHOP_KEY))
+        == normalize_sermon_workshop(get_default_sermon_workshop())
+    )
+    if untouched:
+        apply_default_outline_model(st.session_state)
+        st.session_state["_sw_ui_resync"] = True
+
+
 def _queue_project_widget_sync_from_state() -> None:
     """Widget-kulcsok frissítését a következő futás elejére ütemezi.
 
@@ -5873,6 +5901,8 @@ def _clear_workspace_content() -> None:
     st.session_state[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(None)
     ensure_text_workshop_state(st.session_state)
     ensure_sermon_workshop_state(st.session_state)
+    # Új munka: a felhasználó alapértelmezett homiletikai modellje.
+    apply_default_outline_model(st.session_state)
     ensure_writing_desk_state(st.session_state)
     st.session_state["_tw_ui_resync"] = True
     st.session_state["_sw_ui_resync"] = True
@@ -5936,6 +5966,7 @@ def _render_project_nav_confirms(owner: str | None) -> None:
             ):
                 st.session_state["project_logout_confirm"] = False
                 invalidate_used_passage_cache(st.session_state)
+                clear_user_preferences(st.session_state)
                 st.logout()
         with l2:
             if st.button("Mégsem", key="project_logout_no"):
@@ -6183,6 +6214,7 @@ def _render_project_status_bar() -> None:
             st.rerun()
         else:
             invalidate_used_passage_cache(st.session_state)
+            clear_user_preferences(st.session_state)
             st.logout()
     elif toolbar_action == "edit_title":
         st.session_state["editing_project_title"] = True
@@ -8201,6 +8233,9 @@ _apply_pending_project_widget_sync()
 _persist_passage_input_across_views()
 _keep_settings_widgets_alive()
 
+# Fiókszintű preferenciák betöltése / vendégnél törlése — a műhelyek előtt
+_sync_user_preferences()
+
 # Állandó projekt-sáv (mentés / dirty / projektek) — a tabok előtt
 _render_project_status_bar()
 
@@ -8583,6 +8618,7 @@ def _render_settings_panel() -> None:
                 st.rerun()
             else:
                 invalidate_used_passage_cache(st.session_state)
+                clear_user_preferences(st.session_state)
                 st.logout()
         if st.session_state.get("project_logout_confirm"):
             st.caption(
@@ -8812,6 +8848,10 @@ def _render_settings_panel() -> None:
         float(st.session_state.get("temperature", 0.3)),
         0.1
     )
+
+    from sermon_workshop_ui import render_default_outline_model_setting
+
+    render_default_outline_model_setting()
 
     st.info(
         "**Válaszhossz:** nincs alkalmazásszintű kimeneti tokenlimit beállítva. "

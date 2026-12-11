@@ -312,6 +312,9 @@ def build_workspace_payload(
     for key in WORKSPACE_LIST_KEYS:
         value = state.get(key, [])
         payload[key] = list(value) if isinstance(value, list) else []
+    payload[SERMON_WORKSHOP_KEY] = normalize_sermon_workshop(
+        state.get(SERMON_WORKSHOP_KEY)
+    )
     return payload
 
 
@@ -596,6 +599,7 @@ def sanitize_workspace_import_bytes(
     for meta in ("_app", "_version", "_saved_at"):
         if meta in obj and meta not in inner.data:
             inner.data[meta] = obj.get(meta)
+    inner.data.setdefault(SERMON_WORKSHOP_KEY, normalize_sermon_workshop(None))
     return inner
 
 

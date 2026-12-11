@@ -36,6 +36,8 @@ hálózatot a saját tesztjeiben.
 
 from __future__ import annotations
 
+from sermon_workshop_data import is_flexible_outline, flexible_outline_snapshot, flexible_outline_hash, ensure_sermon_workshop_state
+
 import hashlib
 import json
 from dataclasses import dataclass, replace
@@ -301,6 +303,28 @@ def generate_field_refinement(
     Ha a kontextus hiányos, vagy a válasz üres/hibaüzenet-szerű, NEM
     indul (vagy nem hasznosul) AI-hívás, és semmilyen kanonikus mező,
     sem a függőben lévő javaslat-tároló nem módosul."""
+    if is_flexible_outline(session_state) and field_key not in ("text_main_idea", "sermon_main_idea"):
+        model, points = flexible_outline_snapshot(session_state)
+        point = next((p for p in points if p["id"] == field_key), None)
+        if point is None:
+            return RefinementOutcome(ok=False, status="error", error_message="Ismeretlen vázlatpont.")
+        reference = session_state.get("last_igehely") or session_state.get("igehely_input")
+        passage = session_state.get("passage_text") or session_state.get("passage_text_input")
+        if not reference or not passage:
+            return RefinementOutcome(ok=False, status="error", error_message="Igehely és bibliai szöveg szükséges.")
+        prompt = f"IGEHELY: {reference}\nSZÖVEG: {passage}\nPont címe: {point['title']}\nJelenlegi tartalom: {point['text']}\nKérés: {instruction}\nCsak a pont javított tartalmát add meg."
+        try:
+            raw = generate_fn(prompt, tab_label="Vázlatpont pontosítása", use_cache=False,
+                              system_bundle=REFINEMENT_SYSTEM_PROMPT, include_brevity_directive=False)
+            text = validate_and_normalize_refinement_response(raw)
+        except Exception:
+            text = None
+        if text is None:
+            return RefinementOutcome(ok=False, status="error", error_message="A pontosítás sikertelen; a pont változatlan maradt.")
+        ensure_sermon_workshop_state(session_state)["flexible_refinement_candidates"][model] = {
+            "id": field_key, "text": text, "context_hash": flexible_outline_hash(session_state)}
+        return RefinementOutcome(ok=True, status="suggested", text=text)
+
     if field_key not in _REFINEMENT_FIELD_KEYS:
         raise ValueError(f"Ismeretlen pontosítási célmező: {field_key!r}")
 

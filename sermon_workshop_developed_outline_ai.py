@@ -52,6 +52,8 @@ mezőt — ezek homiletikai lényege már a blueprintben van.
 
 from __future__ import annotations
 
+from sermon_workshop_data import is_flexible_outline, flexible_outline_snapshot, flexible_outline_hash, ensure_sermon_workshop_state
+
 import hashlib
 import json
 import re
@@ -514,7 +516,7 @@ class DevelopedOutlineValidationResult:
 
 
 def validate_developed_outline_response(
-    raw: Any, *, blueprint: Mapping[str, Any]
+    raw: Any, *, blueprint: Mapping[str, Any], expected_points: list[dict[str, str]] | None = None
 ) -> DevelopedOutlineValidationResult:
     """SZIGORÚ szemantikai validáció a blueprint szerkezetéhez képest.
 
@@ -556,7 +558,7 @@ def validate_developed_outline_response(
         return DevelopedOutlineValidationResult(ok=False, reason="invalid_movements")
     if not movements_raw:
         return DevelopedOutlineValidationResult(ok=False, reason="empty_movements")
-    if len(movements_raw) > _MOVEMENTS_MAX:
+    if expected_points is None and len(movements_raw) > _MOVEMENTS_MAX:
         return DevelopedOutlineValidationResult(
             ok=False, reason="too_many_movements"
         )
@@ -572,6 +574,13 @@ def validate_developed_outline_response(
             )
 
     keys = [_s(item.get("key")) for item in movements_raw]
+    if expected_points is not None:
+        # Élő válaszban a modell a pont CÍMÉT írta `key`-nek. Pontos,
+        # sorrendhelyes (és egyedi) címegyezésnél az azonosítóra cseréljük.
+        titles = [_s(p.get("title")) for p in expected_points]
+        if len(set(titles)) == len(titles) and keys == titles:
+            movements_raw = [dict(item, key=p["id"]) for item, p in zip(movements_raw, expected_points)]
+            keys = [p["id"] for p in expected_points]
     if len(keys) != len(blueprint_keys):
         return DevelopedOutlineValidationResult(
             ok=False, reason="movement_count_mismatch"
@@ -584,6 +593,9 @@ def validate_developed_outline_response(
         return DevelopedOutlineValidationResult(
             ok=False, reason="movement_order_mismatch"
         )
+
+    if expected_points is not None and [item.get("title") for item in movements_raw] != [p["title"] for p in expected_points]:
+        return DevelopedOutlineValidationResult(ok=False, reason="movement_title_mismatch")
 
     movements: list[dict[str, Any]] = []
     for item in movements_raw:
@@ -676,6 +688,47 @@ def generate_developed_outline(
     gombnyomás belső, láncolt lépései közé — ugyanaz az elv, mint amit a
     `generate_text(..., bypass_cooldown=True)` már meglévő "ugyanazon
     gombnyomás fill/repair hívásai" kivétele dokumentál)."""
+    if is_flexible_outline(session_state):
+        model, points = flexible_outline_snapshot(session_state)
+        stored = ensure_sermon_workshop_state(session_state)["flexible_blueprints"][model]
+        context = build_blueprint_generation_context(session_state)
+        if not points or not stored or stored.get("context_hash") != flexible_outline_hash(session_state) or stored.get("source_hash") != context.context_hash:
+            return DevelopedOutlineOutcome(ok=False, status="blocked", error_message="Előbb készíts friss tervrajzot.")
+        blueprint = stored["blueprint"]
+        reference = session_state.get("last_igehely") or session_state.get("igehely_input") or ""
+        passage = session_state.get("passage_text") or session_state.get("passage_text_input") or ""
+        if not reference or not passage:
+            return DevelopedOutlineOutcome(ok=False, status="blocked", error_message="Igehely és bibliai szöveg szükséges.")
+        prompt = ("IGEHELY: " + str(reference) + "\nSZÖVEG: " + str(passage)
+                  + "\nA pontok azonosítója, címe és sorrendje kötött: minden movement `key` mezője a pont `id` "
+                    "értéke, `title` mezője a pont címe szó szerint. A meglévő szövegeket őrizd meg és bontsd ki.\n"
+                  + json.dumps(points, ensure_ascii=False) + "\nTERVRAJZ:\n"
+                  + json.dumps(blueprint, ensure_ascii=False))
+        try:
+            raw = generate_fn(prompt, tab_label="Részletes prédikációs munkavázlat",
+                              use_cache=False, system_bundle="A tervrajzot dolgozd ki tömören, magyarul. Csak JSON-t adj.",
+                              include_brevity_directive=False, response_mime_type="application/json",
+                              response_schema=DEVELOPED_OUTLINE_RESPONSE_SCHEMA,
+                              bypass_cooldown=bypass_cooldown)
+            result = validate_developed_outline_response(raw, blueprint=blueprint, expected_points=points)
+        except Exception:
+            result = DevelopedOutlineValidationResult(ok=False, reason="generate_failed")
+        if not result.ok or result.outline is None:
+            return DevelopedOutlineOutcome(ok=False, status="error", reason=result.reason,
+                                            error_message="A kidolgozott vázlat szerkezete hibás; a korábbi tartalom megmaradt.")
+        # A címek sorrendjét a validáció már igazolta; az átvétel azonban a
+        # pontazonosítót várja `key`-ként (élőben a modell gyakran a címet írja).
+        for point, movement in zip(points, result.outline["movements"]):
+            movement["key"] = point["id"]
+        # Keep authored wording verbatim in the candidate, even if the model paraphrases it.
+        for point, movement in zip(points, result.outline["movements"]):
+            if point["text"].strip() and point["text"] not in movement["development"]:
+                movement["development"].insert(0, point["text"])
+        ensure_sermon_workshop_state(session_state)["flexible_developed_candidates"][model] = {
+            "outline": result.outline, "context_hash": flexible_outline_hash(session_state)}
+        return DevelopedOutlineOutcome(ok=True, status="candidate", outline=result.outline,
+                                        context_hash=flexible_outline_hash(session_state))
+
     context = build_developed_outline_context(session_state)
 
     if not context.reference.strip():

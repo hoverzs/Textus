@@ -44,6 +44,8 @@ noha azt a generálás ténylegesen felhasználta.
 
 from __future__ import annotations
 
+from sermon_workshop_data import is_flexible_outline, flexible_outline_snapshot, flexible_outline_hash, ensure_sermon_workshop_state
+
 import hashlib
 import json
 import re
@@ -394,6 +396,48 @@ def generate_seven_point_arc(
     Ha a kontextus hiányos, vagy a válasz szerkezetileg érvénytelen, NEM
     indul (vagy nem hasznosul) AI-hívás, és sem a kanonikus `arc`, sem az
     `arc_candidate` nem módosul."""
+    if is_flexible_outline(session_state):
+        model, points = flexible_outline_snapshot(session_state)
+        reference = session_state.get("last_igehely") or session_state.get("igehely_input")
+        passage = session_state.get("passage_text") or session_state.get("passage_text_input")
+        if not points or not reference or not passage:
+            return ArcGenerationOutcome(ok=False, status="error", error_message="Vázlatpont, igehely és bibliai szöveg szükséges.")
+        # A már megfogalmazott fő gondolat és fókuszmondat (ugyanazok a mezők,
+        # mint a hétpontos generálásnál) — csak ha ki vannak töltve.
+        idea_context = build_arc_generation_context(session_state)
+        direction = ""
+        if idea_context.text_main_idea:
+            direction += ("\nA TEXTUS FŐ GONDOLATA (a felhasználó adta meg — vedd figyelembe explicit irányként): "
+                          + idea_context.text_main_idea)
+        if idea_context.sermon_main_idea:
+            direction += ("\nAZ IGEHIRDETÉS FÓKUSZMONDATA (a felhasználó adta meg — vedd figyelembe explicit irányként): "
+                          + idea_context.sermon_main_idea)
+        prompt = ("IGEHELY: " + str(reference) + "\nSZÖVEG: " + str(passage) + direction
+                  + "\nA pontok azonosítója és sorrendje kötött. Csak a tartalmukra adj javaslatot. "
+                    "A meglévő tartalmat vedd figyelembe. JSON: {\"points\":[{\"id\":...,\"text\":...}]}\n"
+                  + json.dumps(points, ensure_ascii=False))
+        try:
+            raw = generate_fn(prompt, tab_label="Vázlatpontok javaslata", use_cache=False,
+                              system_bundle="Szöveghű, tömör magyar prédikációs vázlatot készíts. Csak JSON-t adj.",
+                              include_brevity_directive=False, response_mime_type="application/json",
+                              response_schema={"type":"object","properties":{"points":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"}},"required":["id","text"]}}},"required":["points"]})
+            obj = _extract_json_object(raw)
+            suggested = obj.get("points") if isinstance(obj, dict) else None
+            if not isinstance(suggested, list) or len(suggested) != len(points) or [p.get("id") for p in suggested if isinstance(p, dict)] != [p["id"] for p in points] or any(not isinstance(p.get("text"), str) for p in suggested):
+                raise ValueError("invalid_points")
+        except Exception:
+            return ArcGenerationOutcome(ok=False, status="error", error_message="A javaslat szerkezete hibás; a vázlat változatlan maradt.")
+        # A felhasználó saját szövege átvételkor se vesszen el: ha a javaslat
+        # nem tartalmazza szó szerint, elé kerül (a kidolgozott vázlat mintája).
+        suggested = [
+            {"id": p["id"], "text": (point["text"].strip() + "\n\n" + p["text"]).strip()
+             if point["text"].strip() and point["text"].strip() not in p["text"] else p["text"]}
+            for point, p in zip(points, suggested)
+        ]
+        sw = ensure_sermon_workshop_state(session_state)
+        sw["flexible_point_candidates"][model] = {"context_hash": flexible_outline_hash(session_state), "points": suggested}
+        return ArcGenerationOutcome(ok=True, status="candidate", points={p["id"]: p["text"] for p in suggested})
+
     context = build_arc_generation_context(session_state)
     missing = context.missing_required_fields()
     if missing:

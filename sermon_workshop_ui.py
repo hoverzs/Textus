@@ -35,6 +35,20 @@ from writing_desk_outline_handoff import (
     writing_desk_draft_needs_overwrite_confirmation,
 )
 from sermon_workshop_data import (
+    DEFAULT_OUTLINE_MODEL_KEY,
+    FLEXIBLE_OUTLINE_AI_NOTICE,
+    accept_flexible_suggestion,
+    apply_outline_template,
+    default_outline_model_options,
+    delete_outline_template,
+    normalize_default_outline_model,
+    outline_templates,
+    save_outline_template,
+    set_outline_model,
+    add_flexible_outline_point,
+    update_flexible_outline_point,
+    move_flexible_outline_point,
+    delete_flexible_outline_point,
     _ARC_POINT_KEYS,
     _DEVELOPED_MOVEMENT_LIST_FIELDS,
     accept_arc_candidate,
@@ -633,6 +647,10 @@ _DEVELOPED_OUTLINE_CANDIDATE_REJECT_MESSAGES: dict[str, str] = {
     "context_hash_mismatch": (
         "A tervrajz vagy a bibliai szöveg megváltozott a javaslat "
         "elkészülte óta — változatlanul nem fogadható el."
+    ),
+    "flexible_content_mismatch": (
+        "A kidolgozott vázlat nem őrzi meg pontosan az aktív pontok "
+        "azonosítóját, címét, sorrendjét és megírt szövegét."
     ),
 }
 
@@ -1833,6 +1851,10 @@ def _apply_sw_ui_resync_if_needed() -> None:
 
     sw = ensure_sermon_workshop_state(st.session_state)
     force = bool(st.session_state.pop(_RESYNC_FLAG, False))
+    if force:
+        for key in list(st.session_state):
+            if str(key).startswith("sw_flexible_"):
+                st.session_state.pop(key, None)
 
     idea = sw.get("sermon_main_idea") or ""
     if force or _KEY_SERMON_IDEA not in st.session_state:
@@ -11976,6 +11998,308 @@ def render_flat_text_and_focus_section(
     )
 
 
+
+_OUTLINE_MODEL_LABELS = {
+    "seven_point": "Hétpontos történetív",
+    "simple": "Egyszerű vázlat",
+    "custom": "Saját vázlat",
+}
+
+
+def _save_outline_model() -> None:
+    model = st.session_state["sw_outline_model"]
+    set_outline_model(st.session_state, model)
+    if model == "seven_point":
+        # A hétpontos mezők a másik modell alatt nem rajzolódtak ki; a böngésző
+        # visszaváltáskor üresen mutatná, majd üresen küldené vissza őket, ami
+        # felülírná a mentett szöveget. Itt a tartós adatból töltjük újra.
+        arc = ensure_sermon_workshop_state(st.session_state).get("arc") or {}
+        for point_key, widget_key in _KEY_FLAT_ARC.items():
+            st.session_state[widget_key] = str((arc.get(point_key) or {}).get("text") or "")
+
+
+def _outline_model_option_label(option: str) -> str:
+    if option in _OUTLINE_MODEL_LABELS:
+        return _OUTLINE_MODEL_LABELS[option]
+    template_id = option.split(":", 1)[-1]
+    template = next((t for t in outline_templates(st.session_state) if t["id"] == template_id), None)
+    return f"Saját modell: {template['name']}" if template else option
+
+
+GUEST_TEMPLATE_NOTICE = "Jelentkezz be saját homiletikai modelljeid mentéséhez."
+_PREFS_SAVE_FAILED = ("warning", "A mentés most nem sikerült a fiókodba. Próbáld újra később.")
+
+
+def _save_default_outline_model() -> None:
+    from user_preferences_storage import update_user_preferences
+
+    value = st.session_state["settings_default_outline_model"]
+    ok, _ = update_user_preferences(
+        st.session_state, lambda prefs: prefs.__setitem__(DEFAULT_OUTLINE_MODEL_KEY, value))
+    if not ok:
+        st.session_state["_sw_default_model_flash"] = _PREFS_SAVE_FAILED
+
+
+def render_default_outline_model_setting() -> None:
+    """Beállítások: az új munkák alapértelmezett homiletikai modellje (csak fiókkal)."""
+    from user_preferences_storage import user_preferences_available
+
+    if not user_preferences_available(st.session_state):
+        return
+    flash = st.session_state.pop("_sw_default_model_flash", None)
+    if flash:
+        getattr(st, flash[0])(flash[1])
+    options = default_outline_model_options(st.session_state)
+    st.session_state["settings_default_outline_model"] = normalize_default_outline_model(
+        st.session_state.get(DEFAULT_OUTLINE_MODEL_KEY), outline_templates(st.session_state))
+    st.selectbox(
+        "Alapértelmezett vázlatmodell új munkához", options,
+        format_func=_outline_model_option_label, key="settings_default_outline_model",
+        on_change=_save_default_outline_model,
+        help="Az „Új munka” ezzel a modellel indul. A mentett saját modellek is választhatók. "
+             "A beállítás a fiókodhoz mentődik.",
+    )
+
+
+def _save_outline_template_from_widget() -> None:
+    from user_preferences_storage import update_user_preferences
+
+    name = st.session_state.get("sw_template_name") or ""
+    ok, template_id = update_user_preferences(
+        st.session_state, lambda prefs: save_outline_template(prefs, name))
+    if ok and template_id:
+        st.session_state["_sw_template_flash"] = ("success", f"„{name.strip()}” saját modell elmentve.")
+    elif ok:
+        st.session_state["_sw_template_flash"] = (
+            "warning", "Adj nevet a modellnek, és legyen legalább egy címmel ellátott pont.")
+    else:
+        st.session_state["_sw_template_flash"] = _PREFS_SAVE_FAILED
+
+
+def _apply_outline_template_from_widget() -> None:
+    if apply_outline_template(st.session_state, st.session_state.get("sw_template_pick") or ""):
+        st.session_state["sw_template_confirm_replace"] = False
+
+
+def _delete_outline_template_from_widget() -> None:
+    from user_preferences_storage import update_user_preferences
+
+    template_id = st.session_state.get("sw_template_pick") or ""
+    ok, _ = update_user_preferences(
+        st.session_state, lambda prefs: delete_outline_template(prefs, template_id))
+    st.session_state["sw_template_confirm_delete"] = False
+    if not ok:
+        st.session_state["_sw_template_flash"] = _PREFS_SAVE_FAILED
+
+
+def _render_outline_template_manager(model: str, sw: dict) -> None:
+    """Saját homiletikai modellek: mentés (csak pontcímek), betöltés, törlés.
+    Csak Google-fiókkal; vendégnél a mentés helyén rövid tájékoztatás."""
+    from user_preferences_storage import user_preferences_available
+
+    if not user_preferences_available(st.session_state):
+        if model == "custom":
+            st.caption(GUEST_TEMPLATE_NOTICE)
+        return
+    templates = outline_templates(st.session_state)
+    # Állandó cím: a változó (pl. darabszámos) cím új expandert jelentene,
+    # ami mentés után összecsukódna, és a visszajelzés rejtve maradna.
+    with st.expander("Saját modellek"):
+        flash = st.session_state.pop("_sw_template_flash", None)
+        if flash:
+            getattr(st, flash[0])(flash[1])
+        if model == "custom" and sw["flexible_outlines"]["custom"]:
+            st.text_input("A jelenlegi saját vázlat mentése ezen a néven", key="sw_template_name",
+                          placeholder="pl. Háromlépéses tanító prédikáció")
+            st.button("Mentés saját modellként", key="sw_template_save",
+                      on_click=_save_outline_template_from_widget)
+            st.caption("Csak a pontok címe és sorrendje mentődik, a tartalmuk nem. "
+                       "Azonos néven mentve a korábbi felülíródik.")
+        if not templates:
+            st.caption("Még nincs mentett saját modell. Saját vázlatnál a pontcímek elmenthetők.")
+            return
+        ids = [t["id"] for t in templates]
+        if st.session_state.get("sw_template_pick") not in ids:
+            st.session_state["sw_template_pick"] = ids[0]
+        by_id = {t["id"]: t for t in templates}
+        picked = st.selectbox(
+            "Mentett modell", ids, key="sw_template_pick",
+            format_func=lambda i: f"{by_id[i]['name']} ({len(by_id[i]['titles'])} pont)")
+        st.caption(" → ".join(by_id[picked]["titles"]))
+        has_custom = any(p["title"].strip() or p["text"].strip() for p in sw["flexible_outlines"]["custom"])
+        load_col, delete_col = st.columns(2)
+        with load_col:
+            confirmed = True
+            if has_custom:
+                confirmed = st.checkbox("A jelenlegi saját vázlat lecserélése",
+                                        key="sw_template_confirm_replace")
+            st.button("Betöltés", key="sw_template_apply", disabled=not confirmed,
+                      on_click=_apply_outline_template_from_widget)
+        with delete_col:
+            delete_ok = st.checkbox("Törlés megerősítése", key="sw_template_confirm_delete")
+            st.button("Modell törlése", key="sw_template_delete", disabled=not delete_ok,
+                      on_click=_delete_outline_template_from_widget)
+
+
+def _save_flexible_point(model: str, point_id: str) -> None:
+    prefix = f"sw_flexible_{model}_{point_id}"
+    update_flexible_outline_point(
+        st.session_state, model, point_id,
+        title=st.session_state[prefix + "_title"],
+        text=st.session_state[prefix + "_text"],
+    )
+
+
+def render_outline_model_editor(*, generate_fn: GenerateFn | None = None) -> str:
+    sw = ensure_sermon_workshop_state(st.session_state)
+    # Refresh from project data before rendering, including project switches.
+    st.session_state["sw_outline_model"] = sw["outline_model"]
+    model = st.selectbox(
+        "Vázlatmodell", list(_OUTLINE_MODEL_LABELS),
+        format_func=_OUTLINE_MODEL_LABELS.get, key="sw_outline_model",
+        on_change=_save_outline_model,
+    )
+    st.caption("Mindhárom modell saját tartalma megmarad, amikor másik modellre váltasz.")
+    _render_outline_template_manager(model, sw)
+    if model == "seven_point":
+        return model
+    points = sw["flexible_outlines"][model]
+    if generate_fn is not None and points:
+        if st.button("MI-javaslat a teljes vázlathoz", key="sw_flex_generate"):
+            outcome = generate_seven_point_arc(st.session_state, generate_fn=generate_fn)
+            if not outcome.ok:
+                st.error(outcome.error_message)
+            else:
+                st.rerun()
+        candidate = sw["flexible_point_candidates"][model]
+        if candidate:
+            st.markdown("**Javaslat a vázlatpontokhoz**")
+            for point, suggestion in zip(points, candidate["points"]):
+                st.markdown(f"**{point['title']}**")
+                st.write(suggestion["text"])
+            if st.button("Teljes javaslat átvétele", key="sw_flex_accept_all"):
+                if accept_flexible_suggestion(st.session_state, "point_candidates"):
+                    st.rerun()
+                st.warning("A pontok azóta megváltoztak. Kérj új javaslatot.")
+        if st.button("Tervrajz készítése", key="sw_flex_blueprint"):
+            outcome = generate_sermon_blueprint(st.session_state, generate_fn=generate_fn)
+            if outcome.ok:
+                st.rerun()
+            else:
+                st.warning(outcome.error_message)
+        blueprint = sw["flexible_blueprints"][model]
+        if blueprint:
+            st.caption("Tervrajz készült ehhez a modellhez.")
+            if st.button("Kidolgozott vázlat készítése", key="sw_flex_developed"):
+                outcome = generate_developed_outline(st.session_state, generate_fn=generate_fn)
+                if not outcome.ok:
+                    st.warning(outcome.error_message)
+                else:
+                    st.rerun()
+        developed = sw["flexible_developed_candidates"][model]
+        if developed:
+            st.markdown("**Kidolgozott vázlat javaslata**")
+            for movement in developed["outline"]["movements"]:
+                st.markdown(f"**{movement['title']}**")
+                st.write(movement["main_claim"])
+            if st.button("Kidolgozott vázlat átvétele", key="sw_flex_developed_accept"):
+                if accept_flexible_suggestion(st.session_state, "developed_candidates"):
+                    st.rerun()
+                st.warning("A pontok azóta megváltoztak. Kérj új vázlatot.")
+        accepted = sw["flexible_developed_outlines"][model]
+        if accepted:
+            with st.expander("Elfogadott kidolgozott vázlat"):
+                for movement in accepted["movements"]:
+                    st.markdown(f"**{movement['title']}**")
+                    st.write(movement["main_claim"])
+    developed_ready = sw["flexible_developed_candidates"][model]
+    accepted_ready = sw["flexible_developed_outlines"][model]
+    if developed_ready or accepted_ready:
+        if st.session_state.get(OUTLINE_HANDOFF_CONFIRM_KEY):
+            st.warning(
+                "Az Íróasztalon már van jegyzet. Lecseréled a teljes "
+                "tartalmát erre a vázlatra?"
+            )
+            confirm, cancel = st.columns(2)
+            if confirm.button(
+                "Igen, lecserélem",
+                type="primary",
+                key="sw_flexible_handoff_replace_yes",
+            ):
+                _handoff_developed_outline_to_writing_desk()
+            if cancel.button(
+                "Mégse", key="sw_flexible_handoff_replace_no"
+            ):
+                st.session_state[OUTLINE_HANDOFF_CONFIRM_KEY] = False
+                st.rerun()
+        elif st.button(
+            "Szerkesztés az Íróasztalon",
+            type="primary",
+            key="sw_flexible_handoff",
+        ):
+            if writing_desk_draft_needs_overwrite_confirmation(
+                st.session_state
+            ):
+                st.session_state[OUTLINE_HANDOFF_CONFIRM_KEY] = True
+                st.rerun()
+            else:
+                _handoff_developed_outline_to_writing_desk()
+    for index, point in enumerate(points):
+        point_id = point["id"]
+        prefix = f"sw_flexible_{model}_{point_id}"
+        with st.container(border=True):
+            st.session_state[prefix + "_title"] = point["title"]
+            st.session_state[prefix + "_text"] = point["text"]
+            st.text_input(
+                f"{index + 1}. pont címe", key=prefix + "_title",
+                on_change=_save_flexible_point, args=(model, point_id),
+            )
+            st.text_area(
+                "Tartalom", key=prefix + "_text", height=100,
+                on_change=_save_flexible_point, args=(model, point_id),
+            )
+            up, down, remove = st.columns(3)
+            up.button(
+                "Fel", key=prefix + "_up", disabled=index == 0,
+                on_click=move_flexible_outline_point,
+                args=(st.session_state, model, point_id, -1),
+            )
+            down.button(
+                "Le", key=prefix + "_down", disabled=index == len(points) - 1,
+                on_click=move_flexible_outline_point,
+                args=(st.session_state, model, point_id, 1),
+            )
+            if generate_fn is not None:
+                if st.button("MI-pontosítás", key=prefix + "_refine"):
+                    outcome = generate_field_refinement(
+                        st.session_state, field_key=point_id,
+                        current_text=point["text"], generate_fn=generate_fn)
+                    if not outcome.ok:
+                        st.warning(outcome.error_message)
+                    else:
+                        st.rerun()
+                suggestion = sw["flexible_refinement_candidates"][model]
+                if suggestion and suggestion.get("id") == point_id:
+                    st.write(suggestion["text"])
+                    if st.button("Pontosítás átvétele", key=prefix + "_accept"):
+                        if accept_flexible_suggestion(st.session_state, "refinement_candidates"):
+                            st.rerun()
+                        st.warning("A pont azóta megváltozott. Kérj új pontosítást.")
+            confirmed = remove.checkbox(
+                "Törlés megerősítése", key=prefix + "_confirm_delete",
+            )
+            remove.button(
+                "Pont törlése", key=prefix + "_delete", disabled=not confirmed,
+                on_click=delete_flexible_outline_point,
+                args=(st.session_state, model, point_id),
+            )
+    st.button(
+        "Pont hozzáadása", key=f"sw_flexible_{model}_add",
+        on_click=add_flexible_outline_point, args=(st.session_state, model),
+    )
+    return model
+
+
 def _flat_save_arc_point(point_key: str) -> None:
     """Egy hétpontos kártya automatikus mentése — közvetlenül a meglévő
     `update_arc_point()` adatmodell-függvényt hívja (ez frissíti az
@@ -12017,6 +12341,9 @@ def render_flat_seven_point_outline_section(
     approval vagy „Átveszem” a kártyákon magukon (a javaslatok kizárólag
     a saját candidate-panelen fogadhatók el), nincs régi outline-generálás
     vagy export ezen az útvonalon."""
+    if ensure_sermon_workshop_state(st.session_state)["outline_model"] != "seven_point":
+        st.info(FLEXIBLE_OUTLINE_AI_NOTICE)
+        return
     render_work_section(
         title="Hétpontos igehirdetési vázlat",
         context="Igehirdetési műhely",
@@ -12297,6 +12624,9 @@ def _render_blueprint_status_and_generate_button(
     nincs mód rá, hogy csak a figyelmeztetés maradjon kívül anélkül, hogy
     két egymásba ágyazott expander jönne létre (amit Streamlit nem
     enged)."""
+    if ensure_sermon_workshop_state(st.session_state)["outline_model"] != "seven_point":
+        st.info(FLEXIBLE_OUTLINE_AI_NOTICE)
+        return
     sw = ensure_sermon_workshop_state(st.session_state)
     blueprint = sw.get("blueprint") if isinstance(sw.get("blueprint"), dict) else {}
     has_blueprint = bool(str(blueprint.get("central_claim") or "").strip())
@@ -12943,6 +13273,9 @@ def render_flat_developed_outline_section(
     figyelmeztetés/kézi-újragenerálás panelje) VÁLTOZATLANUL megmarad —
     de többé NEM előfeltétele a részletes vázlatnak, tisztán opcionális
     betekintési/kézi felülbírálási lehetőség marad."""
+    if ensure_sermon_workshop_state(st.session_state)["outline_model"] != "seven_point":
+        st.info(FLEXIBLE_OUTLINE_AI_NOTICE)
+        return
     render_work_section(
         title="Részletes prédikációs munkavázlat",
         context="Igehirdetési műhely",
@@ -13102,15 +13435,19 @@ def render_sermon_workshop_shell(
     render_flat_text_and_focus_section(generate_fn=generate_fn)
 
     st.divider()
-    render_flat_seven_point_outline_section(generate_fn=generate_fn)
+    model = render_outline_model_editor(generate_fn=generate_fn)
+    if model == "seven_point":
+        render_flat_seven_point_outline_section(generate_fn=generate_fn)
 
-    _render_flat_legacy_outline_panel()
+        _render_flat_legacy_outline_panel()
 
-    st.divider()
-    render_flat_developed_outline_section(generate_fn=generate_fn)
+        st.divider()
+        render_flat_developed_outline_section(generate_fn=generate_fn)
 
     # IgeFalatok (2026-12-09): retrieval-only segédanyag a saját vázlat mellett;
-    # nincs MI-hívás, és a fenti szakaszok állapotát nem érinti.
+    # nincs MI-hívás, és a fenti szakaszok állapotát nem érinti. Minden
+    # vázlatmodellnél megjelenik (a rugalmas modellek folyamata a
+    # render_outline_model_editor-ban fut).
     st.divider()
     from igefalat_aid_ui import render_igefalat_aid_section
 
