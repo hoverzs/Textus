@@ -945,48 +945,7 @@ def _render_styles(st: Any) -> None:
     st.markdown(
         """
 <style>
-/* Feltűnőbb térkép-expander — ne olvadjon a felületbe */
-.st-key-biblical_map_cta [data-testid="stExpander"],
-.st-key-biblical_map_cta details {
-  border: 1px solid rgba(90, 122, 168, 0.42) !important;
-  border-left: 4px solid var(--tx-primary, #5a7aa8) !important;
-  border-radius: 10px !important;
-  background:
-    linear-gradient(
-      135deg,
-      rgba(232, 238, 248, 0.92) 0%,
-      rgba(248, 245, 238, 0.88) 55%,
-      rgba(255, 252, 247, 0.95) 100%
-    ) !important;
-  box-shadow: 0 1px 3px rgba(42, 33, 23, 0.07) !important;
-}
-.st-key-biblical_map_cta [data-testid="stExpander"] summary,
-.st-key-biblical_map_cta [data-testid="stExpander"] summary p,
-.st-key-biblical_map_cta details summary,
-.st-key-biblical_map_cta details summary p,
-.st-key-biblical_map_cta [data-testid="stExpander"] span {
-  font-weight: 650 !important;
-  color: #2a2117 !important;
-  font-size: 1.02rem !important;
-  letter-spacing: 0.01em !important;
-}
-/* A fejléc a közös, sötétkék színátmenetes lenyitóstílust kapja, ezért a
-   felirata fehér, mint a többi lenyitóé (UI/UX-audit 2026-11-23, V9). A
-   nyitott lenyitó világos hátterű tartalma sötét marad (fenti szabály). */
-.st-key-biblical_map_cta [data-testid="stExpander"] summary,
-.st-key-biblical_map_cta [data-testid="stExpander"] summary p,
-.st-key-biblical_map_cta [data-testid="stExpander"] summary span,
-.st-key-biblical_map_cta details summary,
-.st-key-biblical_map_cta details summary p,
-.st-key-biblical_map_cta details summary span {
-  color: #ffffff !important;
-  text-shadow: 0 1px 0 rgba(18, 32, 48, 0.35) !important;
-}
-.st-key-biblical_map_cta [data-testid="stExpander"]:hover,
-.st-key-biblical_map_cta details:hover {
-  border-color: rgba(90, 122, 168, 0.62) !important;
-  box-shadow: 0 2px 8px rgba(42, 33, 23, 0.1) !important;
-}
+/* A lenyitó keretét és jelzőjét a közös ui_theme kezeli. */
 .textus-biblical-map-note {
   color: var(--tx-text-muted, #5d5347);
   font-size: 0.84rem;

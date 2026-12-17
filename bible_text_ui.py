@@ -85,94 +85,9 @@ MANUAL_PASTE_EXPANDER_KEY = "_bible_text_manual_paste_expander"
 # „17Ti…”, „17 Ti…”, „17. Ti…”, „100. Ti…” — versszám csak a sor elején.
 _VERSE_LINE_RE = re.compile(r"^(\d{1,3})(?:\.\s*|\s+)?(\D.*)$")
 
-# A RÚF betöltő gomb saját, kék primary stílusa (ne örökölje a Streamlit
-# alapértelmezett piros primary színét; ne érintse a többi gombot).
+# A RÚF-gomb a közös elsődleges gombstílust használja.
 _BIBLE_TEXT_CSS = """
 <style>
-.bible-ruf-load-marker {
-  display: none !important;
-  height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-.st-key-bible_text_ruf_load_btn button,
-.st-key-bible_text_ruf_load_btn [data-testid="stBaseButton-primary"],
-.st-key-bible_text_ruf_load_btn button *,
-.st-key-bible_text_ruf_load_btn button p,
-.st-key-bible_text_ruf_load_btn button [data-testid="stMarkdownContainer"] p,
-.st-key-bible_text_ruf_load_btn button [data-testid="stMarkdownContainer"] span,
-.element-container:has(.bible-ruf-load-marker) + .element-container .stButton > button,
-.element-container:has(.bible-ruf-load-marker) + .element-container [data-testid="stBaseButton-primary"],
-.element-container:has(.bible-ruf-load-marker) + .element-container .stButton > button *,
-.element-container:has(.bible-ruf-load-marker) + .element-container .stButton > button p {
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-  text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-}
-
-/* Csak a marker utáni gomb — Textus primary kék */
-.st-key-bible_text_ruf_load_btn button,
-.st-key-bible_text_ruf_load_btn [data-testid="stBaseButton-primary"],
-.element-container:has(.bible-ruf-load-marker) + .element-container .stButton > button,
-.element-container:has(.bible-ruf-load-marker) + .element-container [data-testid="stBaseButton-primary"] {
-  position: relative !important;
-  background-color: #4d6f9a !important;
-  background-image: linear-gradient(
-      180deg,
-      #6d8bb6 0%,
-      #4d6f9a 52%,
-      #3b5a84 100%
-    ) !important;
-  color: #ffffff !important;
-  -webkit-text-fill-color: #ffffff !important;
-  border: 1px solid #35557c !important;
-  border-radius: 12px !important;
-  font-family: "Inter", "Segoe UI", sans-serif !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.01em !important;
-  text-transform: none !important;
-  text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.28) inset,
-    0 4px 10px rgba(31, 51, 77, 0.28) !important;
-}
-
-.st-key-bible_text_ruf_load_btn button:hover,
-.st-key-bible_text_ruf_load_btn [data-testid="stBaseButton-primary"]:hover,
-.element-container:has(.bible-ruf-load-marker) + .element-container .stButton > button:hover,
-.element-container:has(.bible-ruf-load-marker) + .element-container [data-testid="stBaseButton-primary"]:hover {
-  background:
-    linear-gradient(
-      180deg,
-      #7a98c0 0%,
-      #5a7aa8 52%,
-      #45678f 100%
-    ) !important;
-  color: #ffffff !important;
-  border-color: #35557c !important;
-  transform: translateY(-1px) !important;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.34) inset,
-    0 7px 14px rgba(31, 51, 77, 0.32) !important;
-}
-
-.element-container:has(.bible-ruf-load-marker) + .element-container .stButton > button:active,
-.element-container:has(.bible-ruf-load-marker) + .element-container [data-testid="stBaseButton-primary"]:active {
-  transform: translateY(1px) !important;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.18) inset,
-    0 1px 3px rgba(31, 51, 77, 0.28) inset !important;
-}
-
-.st-key-bible_text_ruf_load_btn button > div > p,
-.st-key-bible_text_ruf_load_btn [data-testid="stBaseButton-primary"] > div > p,
-.element-container:has(.bible-ruf-load-marker) + .element-container .stButton > button > div > p,
-.element-container:has(.bible-ruf-load-marker) + .element-container [data-testid="stBaseButton-primary"] > div > p {
-  color: #ffffff !important;
-  text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-}
-
 /* Tipográfia (2026-11-23): bibliai szöveg 1.15rem ≈ 18.4 px, sorköz 1.62.
    A .bible-reader előtagú szelektorok (0,2,0) szándékosan erősebbek az
    app.py globális ".stMarkdown p" szabályánál (0,1,1), amely különben a
@@ -750,7 +665,6 @@ def _render_reference_mismatch_warning(session_state: MutableMapping[str, Any]) 
 
 
 def _render_ruf_load_button() -> None:
-    st.markdown('<div class="bible-ruf-load-marker"></div>', unsafe_allow_html=True)
     if st.button(
         "RÚF-szöveg betöltése",
         key="bible_text_ruf_load_btn",
@@ -763,33 +677,6 @@ def _render_ruf_load_button() -> None:
             st.error("Előbb add meg az igehelyet (pl. Júd 17–20).")
         else:
             _fetch_ruf_for_current_reference(ref)
-    st.markdown(
-        """
-        <style>
-        html body .st-key-bible_text_ruf_load_btn button[kind="primary"],
-        html body .st-key-bible_text_ruf_load_btn button[data-testid="stBaseButton-primary"],
-        html body .st-key-bible_text_ruf_load_btn button {
-          background-color: #4d6f9a !important;
-          background-image: linear-gradient(180deg, #6d8bb6 0%, #4d6f9a 52%, #3b5a84 100%) !important;
-          color: #ffffff !important;
-          -webkit-text-fill-color: #ffffff !important;
-          border: 1px solid #35557c !important;
-          box-shadow:
-            0 1px 0 rgba(255, 255, 255, 0.28) inset,
-            0 4px 10px rgba(31, 51, 77, 0.28) !important;
-        }
-        html body .st-key-bible_text_ruf_load_btn button *,
-        html body .st-key-bible_text_ruf_load_btn button p,
-        html body .st-key-bible_text_ruf_load_btn button [data-testid="stMarkdownContainer"] p,
-        html body .st-key-bible_text_ruf_load_btn button [data-testid="stMarkdownContainer"] span {
-          color: #ffffff !important;
-          -webkit-text-fill-color: #ffffff !important;
-          text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
     _render_ruf_error_retry()
 
 

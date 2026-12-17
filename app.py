@@ -442,16 +442,17 @@ if background_file:
     else:
         bg_mime = "image/jpeg"
 
+    # A nagy data URL és a var() együtt túllépheti a böngésző CSS-helyettesítési korlátját.
     background_css = f"""
     background-image:
-        linear-gradient(rgba(248,245,238,0.80), rgba(248,245,238,0.80)),
+        linear-gradient(rgba(248,246,240,0.84), rgba(248,246,240,0.84)),
         url("data:{bg_mime};base64,{bg_encoded}");
     background-size: cover;
     background-position: center;
     background-attachment: fixed;
     """
 else:
-    background_css = "background-color: #f6f1e8;"
+    background_css = "background-color: var(--tx-bg);"
 
 igehely_icon_css = ""
 if igehely_icon_file:
@@ -569,8 +570,8 @@ st.markdown(f"""
 @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css');
 
 :root {{
-    --ws-blue: #5a7aa8;
-    --ws-blue-deep: #1f334d;
+    --ws-blue: var(--tx-primary);
+    --ws-blue-deep: var(--tx-primary-deep);
     --ws-blue-bg: rgba(232, 238, 247, 0.72);
     --ws-blue-border: rgba(122, 145, 176, 0.45);
     --ws-neutral-text: #5a4a38;
@@ -586,34 +587,8 @@ st.markdown(f"""
 
 .stApp {{
     {background_css}
-    color: #2f2a24;
-    font-family: "Inter", "Segoe UI", sans-serif;
-}}
-
-.stApp::before {{
-    content: "";
-    position: fixed;
-    inset: 0;
-    background:
-        radial-gradient(ellipse 70% 55% at 50% -8%, rgba(255, 240, 210, 0.20), transparent 55%),
-        radial-gradient(circle at 18% 18%, rgba(255, 224, 182, 0.12), transparent 42%),
-        radial-gradient(circle at 84% 12%, rgba(120, 152, 195, 0.12), transparent 36%),
-        radial-gradient(circle at 50% 92%, rgba(98, 70, 42, 0.12), transparent 46%);
-    pointer-events: none;
-    z-index: 0;
-    mix-blend-mode: soft-light;
-}}
-
-.stApp::after {{
-    content: "";
-    position: fixed;
-    inset: 0;
-    background:
-        radial-gradient(ellipse 110% 90% at 50% 50%, transparent 40%, rgba(28, 18, 8, 0.22) 88%, rgba(18, 12, 4, 0.38) 100%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 24%, transparent 76%, rgba(20, 12, 4, 0.12));
-    pointer-events: none;
-    z-index: 0;
-    mix-blend-mode: multiply;
+    color: var(--tx-text);
+    font-family: var(--tx-sans);
 }}
 
 .stApp > header,
@@ -662,91 +637,29 @@ section.main {{
 }}
 
 .main-card {{
-    background:
-        linear-gradient(
-            145deg,
-            rgba(255, 251, 244, 0.38),
-            rgba(238, 226, 206, 0.26) 52%,
-            rgba(218, 200, 174, 0.22)
-        ),
-        radial-gradient(circle at 14% -8%, rgba(255, 255, 255, 0.42), transparent 52%),
-        radial-gradient(circle at 92% 110%, rgba(122, 145, 176, 0.12), transparent 55%);
-    backdrop-filter: blur(48px) saturate(165%);
-    -webkit-backdrop-filter: blur(48px) saturate(165%);
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.78) inset,
-        0 0 0 1px rgba(255, 230, 188, 0.18) inset,
-        0 0 38px rgba(255, 220, 170, 0.10) inset,
-        0 -1px 0 rgba(58, 38, 18, 0.10) inset,
-        0 0 0 1px rgba(255, 224, 178, 0.16),
-        0 0 60px rgba(255, 220, 170, 0.18),
-        0 4px 10px rgba(40, 28, 14, 0.10),
-        0 18px 32px rgba(40, 28, 14, 0.18),
-        0 38px 70px rgba(28, 18, 6, 0.34),
-        0 64px 120px rgba(18, 12, 4, 0.44);
+    background: var(--tx-surface-strong);
+    border: 1px solid var(--tx-border);
+    box-shadow: var(--tx-shadow-surface);
     padding: 38px 44px 34px;
-    border-radius: 32px;
+    border-radius: var(--tx-radius-surface);
     margin-bottom: 38px;
-    transition: transform 0.36s cubic-bezier(0.4, 0.0, 0.2, 1),
-                box-shadow 0.36s cubic-bezier(0.4, 0.0, 0.2, 1);
     position: relative;
     overflow: hidden;
     isolation: isolate;
-}}
-
-.main-card::before {{
-    content: "";
-    position: absolute;
-    inset: -60px;
-    background:
-        radial-gradient(ellipse 65% 45% at 50% -8%, rgba(255, 220, 170, 0.32), transparent 60%),
-        radial-gradient(ellipse 80% 60% at 50% 110%, rgba(122, 145, 176, 0.18), transparent 65%);
-    filter: blur(28px);
-    pointer-events: none;
-    z-index: -1;
-}}
-
-.main-card:hover {{
-    transform: translateY(-5px);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.86) inset,
-        0 0 0 1px rgba(255, 230, 188, 0.22) inset,
-        0 0 50px rgba(255, 220, 170, 0.14) inset,
-        0 -1px 0 rgba(58, 38, 18, 0.12) inset,
-        0 0 0 1px rgba(255, 224, 178, 0.22),
-        0 0 80px rgba(255, 220, 170, 0.24),
-        0 6px 14px rgba(40, 28, 14, 0.12),
-        0 24px 42px rgba(40, 28, 14, 0.24),
-        0 52px 92px rgba(28, 18, 6, 0.42),
-        0 80px 150px rgba(18, 12, 4, 0.50);
-}}
-
-.main-card::after {{
-    content: "";
-    position: absolute;
-    inset: 0;
-    background:
-        linear-gradient(120deg, rgba(255, 255, 255, 0.52), transparent 36%),
-        linear-gradient(200deg, transparent 58%, rgba(122, 145, 176, 0.08)),
-        radial-gradient(ellipse 80% 28% at 50% -2%, rgba(255, 252, 246, 0.62), transparent 68%),
-        radial-gradient(ellipse 80% 50% at 50% 110%, rgba(255, 224, 178, 0.08), transparent 65%);
-    pointer-events: none;
-    border-radius: inherit;
 }}
 
 .header-card {{
     margin-top: 0.25rem;
     margin-bottom: 1.35rem;
     padding: 22px 28px 30px !important;
-    border-radius: 22px !important;
+    border-radius: var(--tx-radius-surface) !important;
     box-sizing: border-box;
 }}
 
 .main-card.header-card {{
     padding: 22px 28px 30px !important;
     margin-bottom: 1.35rem !important;
-    border-radius: 22px !important;
+    border-radius: var(--tx-radius-surface) !important;
     box-sizing: border-box !important;
 }}
 
@@ -911,7 +824,8 @@ div.header-logo img.textus-logo-image.main-logo,
     font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.025em;
-    color: #5a4630;
+    color: var(--tx-text-muted);
+    font-style: italic;
     line-height: 1.3;
     text-shadow: none;
 }}
@@ -936,7 +850,7 @@ div.header-logo img.textus-logo-image.main-logo,
     font-size: 1.18rem;
     font-weight: 700;
     line-height: 1.2;
-    color: #2f5177;
+    color: var(--tx-primary);
 }}
 
 .header-card img.header-support-icon {{
@@ -951,8 +865,8 @@ div.header-logo img.textus-logo-image.main-logo,
     font-family: "Inter", "Segoe UI", system-ui, sans-serif;
     font-size: 0.94rem !important;
     line-height: 1.5 !important;
-    font-weight: 700 !important;
-    color: #5f574b;
+    font-weight: 450 !important;
+    color: var(--tx-text-muted);
     hyphens: none !important;
     -webkit-hyphens: none !important;
     word-break: normal;
@@ -966,33 +880,27 @@ div.header-logo img.textus-logo-image.main-logo,
     justify-content: center;
     max-width: 100%;
     padding: 0.56rem 0.96rem;
-    border: 1px solid rgba(42, 76, 116, 0.82);
-    border-radius: 999px;
-    background: linear-gradient(180deg, #557cab, #3b628e);
-    color: #fffdf8 !important;
-    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
-    font-size: 0.8rem;
-    font-weight: 700;
+    border: 1px solid var(--tx-accent);
+    border-radius: var(--tx-radius-sm);
+    background: var(--tx-bg);
+    color: var(--tx-gold) !important;
+    font-family: var(--tx-sans);
+    font-size: 0.86rem;
+    font-weight: 600;
     line-height: 1.2;
     text-decoration: none !important;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.28),
-        0 4px 9px rgba(41, 67, 99, 0.18);
-    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+    box-shadow: var(--tx-shadow-soft);
+    transition: var(--tx-transition);
 }}
 
 .header-support-link:hover {{
-    border-color: #2f5177;
-    background: linear-gradient(180deg, #466f9f, #315879);
-    color: #fffdf8 !important;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.3),
-        0 6px 13px rgba(41, 67, 99, 0.24);
-    transform: translateY(-1px);
+    background: var(--tx-primary);
+    color: white !important;
+    border-color: var(--tx-primary);
 }}
 
 .header-support-link:focus-visible {{
-    outline: 2px solid rgba(52, 78, 109, 0.62);
+    outline: 2px solid var(--tx-focus);
     outline-offset: 3px;
 }}
 
@@ -1052,7 +960,7 @@ div.header-logo img.textus-logo-image.main-logo,
     font-weight: 800;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: #2b2116;
+    color: var(--tx-primary);
     line-height: 1;
     margin: 0;
     text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
@@ -1063,7 +971,7 @@ div.header-logo img.textus-logo-image.main-logo,
     font-size: 1.2rem;
     font-weight: 500;
     letter-spacing: 0.04em;
-    color: #7a8fad;
+    color: var(--tx-gold);
     line-height: 1;
     white-space: nowrap;
     flex-shrink: 0;
@@ -1283,61 +1191,30 @@ small {{
     color: #3a3228 !important;
 }}
 
+.result-box,
+.ars-section,
+.feedback-wrap {{
+    background: var(--tx-surface);
+    border: 1px solid var(--tx-border);
+    border-radius: var(--tx-radius-surface);
+    box-shadow: var(--tx-shadow-surface);
+}}
+
 .result-box {{
-    background:
-        linear-gradient(165deg, rgba(255, 253, 249, 0.52), rgba(245, 236, 222, 0.40)),
-        radial-gradient(circle at 100% 0%, rgba(122, 145, 176, 0.10), transparent 55%);
-    backdrop-filter: blur(28px) saturate(135%);
-    -webkit-backdrop-filter: blur(28px) saturate(135%);
-    border-radius: 22px;
     padding: 30px 32px;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.92) inset,
-        0 -1px 0 rgba(118, 95, 70, 0.10) inset,
-        0 0 0 1px rgba(255, 224, 178, 0.10),
-        0 2px 4px rgba(60, 42, 22, 0.07),
-        0 12px 22px rgba(60, 42, 22, 0.16),
-        0 28px 50px rgba(38, 25, 10, 0.26);
-    border: 1px solid rgba(225, 203, 172, 0.82);
     margin-top: 22px;
     margin-bottom: 16px;
-    transition: transform 0.24s cubic-bezier(0.4, 0.0, 0.2, 1),
-                box-shadow 0.24s cubic-bezier(0.4, 0.0, 0.2, 1);
+    border-left: 3px solid var(--tx-accent);
     position: relative;
 }}
 
-.result-box:hover {{
-    transform: translateY(-3px);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.96) inset,
-        0 -1px 0 rgba(118, 95, 70, 0.12) inset,
-        0 0 0 1px rgba(255, 224, 178, 0.14),
-        0 4px 8px rgba(60, 42, 22, 0.10),
-        0 18px 32px rgba(60, 42, 22, 0.22),
-        0 38px 64px rgba(38, 25, 10, 0.32);
-}}
-
-.result-box::before {{
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 4px;
-    border-radius: 20px 0 0 20px;
-    background: linear-gradient(180deg, rgba(141, 113, 79, 0.55), rgba(122, 145, 176, 0.55));
-}}
-
 .basket-box {{
-    background:
-        linear-gradient(155deg, rgba(255, 246, 231, 0.72), rgba(247, 235, 215, 0.52));
-    backdrop-filter: blur(16px) saturate(120%);
-    -webkit-backdrop-filter: blur(16px) saturate(120%);
-    border-left: 5px solid #b67b3e;
+    background: var(--tx-bg);
+    border-left: 3px solid var(--tx-accent);
     padding: 18px 18px 16px;
-    border-radius: 14px;
+    border-radius: var(--tx-radius-md);
     margin-bottom: 14px;
-    box-shadow: 0 8px 18px rgba(84, 61, 35, 0.10);
+    box-shadow: var(--tx-shadow-soft);
 }}
 
 .stButton {{
@@ -1352,158 +1229,12 @@ small {{
     width: auto !important;
     max-width: 100%;
     white-space: nowrap;
-}}
-
-/* ===== PRIMARY CTA (telített Textus-kék + fehér felirat) ===== */
-.stButton > button[kind="primary"],
-.stButton > button[kind="primaryFormSubmit"] {{
     position: relative;
-    background:
-        linear-gradient(
-            180deg,
-            #6d8bb6 0%,
-            #4d6f9a 52%,
-            #3b5a84 100%
-        );
-    color: #ffffff !important;
-    border: 1px solid #35557c;
-    border-radius: 12px;
-    padding: 0.55rem 1.15rem;
-    min-height: 2.45rem;
-    font-family: "Inter", "Segoe UI", sans-serif;
-    font-size: 0.95rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    text-transform: none;
-    text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.28) inset,
-        0 4px 10px rgba(31, 51, 77, 0.28);
-    transition: transform 0.16s ease,
-                box-shadow 0.16s ease,
-                background 0.16s ease,
-                color 0.16s ease,
-                border-color 0.16s ease;
-    overflow: hidden;
-    z-index: 1;
-}}
-
-.stButton > button[kind="primary"]::before,
-.stButton > button[kind="primaryFormSubmit"]::before,
-.stButton > button[kind="primary"]::after,
-.stButton > button[kind="primaryFormSubmit"]::after {{
-    content: none !important;
-    display: none !important;
-    background: none !important;
-    opacity: 0 !important;
-    filter: none !important;
-}}
-
-.stButton > button[kind="primary"]:hover,
-.stButton > button[kind="primaryFormSubmit"]:hover {{
-    background:
-        linear-gradient(
-            180deg,
-            #7a98c0 0%,
-            #5a7aa8 52%,
-            #45678f 100%
-        );
-    color: #ffffff !important;
-    border-color: #35557c;
-    transform: translateY(-1px);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.34) inset,
-        0 7px 14px rgba(31, 51, 77, 0.32);
-}}
-
-.stButton > button[kind="primary"]:active,
-.stButton > button[kind="primaryFormSubmit"]:active {{
-    transform: translateY(1px);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.18) inset,
-        0 1px 3px rgba(31, 51, 77, 0.28) inset;
-}}
-
-.stButton > button[kind="primary"]:focus-visible,
-.stButton > button[kind="primaryFormSubmit"]:focus-visible {{
-    outline: 2px solid rgba(90, 122, 168, 0.75);
-    outline-offset: 2px;
-}}
-
-.stButton > button[kind="primary"] > div > p,
-.stButton > button[kind="primaryFormSubmit"] > div > p {{
-    font-size: 0.95rem !important;
-    letter-spacing: 0.01em !important;
-    text-transform: none !important;
-    color: #ffffff !important;
-    text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-}}
-
-.stButton > button[kind="primary"]:hover > div > p,
-.stButton > button[kind="primaryFormSubmit"]:hover > div > p {{
-    color: #ffffff !important;
-}}
-
-/* ===== SECONDARY (elefántcsont / kékes, látható szegély) ===== */
-.stButton > button:not([kind="primary"]):not([kind="primaryFormSubmit"]) {{
-    position: relative;
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 254, 250, 0.98) 0%,
-            rgba(236, 226, 210, 0.92) 100%
-        );
-    color: #1f334d;
-    border: 1px solid rgba(170, 145, 112, 0.52);
-    border-radius: 12px;
-    padding: 0.5rem 1.05rem;
-    min-height: 2.4rem;
-    font-family: "Inter", "Segoe UI", sans-serif;
+    font-family: var(--tx-sans);
     font-size: 0.94rem;
-    font-weight: 650;
     letter-spacing: 0.01em;
     text-transform: none;
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.9) inset,
-        0 -1px 0 rgba(86, 64, 38, 0.08) inset,
-        0 3px 8px rgba(58, 40, 22, 0.1);
-    transition: transform 0.16s ease,
-                box-shadow 0.16s ease,
-                color 0.16s ease,
-                border-color 0.16s ease,
-                background 0.16s ease;
     overflow: hidden;
-}}
-
-.stButton > button:not([kind="primary"]):not([kind="primaryFormSubmit"]):hover {{
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 255, 252, 1) 0%,
-            rgba(232, 238, 247, 0.94) 100%
-        );
-    color: #1f334d;
-    border-color: rgba(90, 122, 168, 0.5);
-    transform: translateY(-1px);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.82) inset,
-        0 0 0 1px rgba(132, 156, 189, 0.22),
-        0 6px 12px rgba(58, 76, 101, 0.16),
-        0 14px 26px rgba(34, 50, 75, 0.18);
-}}
-
-.stButton > button:not([kind="primary"]):not([kind="primaryFormSubmit"]):active {{
-    transform: translateY(0);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.6) inset,
-        0 -1px 0 rgba(86, 64, 38, 0.12) inset,
-        0 4px 10px rgba(58, 40, 22, 0.14);
-}}
-
-.stButton > button:not([kind="primary"]):not([kind="primaryFormSubmit"]):focus-visible {{
-    outline: 2px solid rgba(122, 145, 176, 0.6);
-    outline-offset: 2px;
 }}
 
 /* ===== DESTRUCTIVE (refined burgundy / aged-red glass) ===== */
@@ -1568,47 +1299,16 @@ small {{
 }}
 
 .stTabs [data-baseweb="tab"] {{
-    background:
-        linear-gradient(
-            145deg,
-            rgba(255, 252, 246, 0.40),
-            rgba(238, 228, 211, 0.26) 60%,
-            rgba(220, 205, 180, 0.22)
-        ),
-        radial-gradient(circle at 0% 0%, rgba(255, 255, 255, 0.42), transparent 58%);
-    backdrop-filter: blur(24px) saturate(140%);
-    -webkit-backdrop-filter: blur(24px) saturate(140%);
-    border-radius: 14px;
+    background: var(--tx-surface-strong);
+    border: 1px solid var(--tx-border);
+    border-radius: var(--tx-radius-sm);
     margin-right: 8px;
-    border: 1px solid rgba(206, 189, 166, 0.55);
     padding: 0.78rem 1.18rem;
     min-height: 2.85rem;
-    font-weight: 700;
     font-size: 0.97rem;
-    letter-spacing: 0.012em;
-    color: #4a3e32;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.72) inset,
-        0 -1px 0 rgba(76, 56, 32, 0.06) inset,
-        0 6px 12px rgba(48, 36, 22, 0.10),
-        0 14px 28px rgba(34, 24, 12, 0.18);
-    transition: transform 0.22s cubic-bezier(0.4, 0.0, 0.2, 1),
-                box-shadow 0.22s cubic-bezier(0.4, 0.0, 0.2, 1),
-                background 0.22s ease,
-                color 0.22s ease;
+    color: var(--tx-primary);
+    transition: var(--tx-transition);
     position: relative;
-    isolation: isolate;
-}}
-
-.stTabs [data-baseweb="tab"]::before {{
-    content: "";
-    position: absolute;
-    inset: -16px -10px -10px;
-    background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(122, 145, 176, 0.0), transparent 65%);
-    filter: blur(14px);
-    pointer-events: none;
-    z-index: -1;
-    transition: background 0.24s ease;
 }}
 
 .stTabs [data-baseweb="tab"] p,
@@ -1616,10 +1316,10 @@ small {{
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
-    font-weight: 700 !important;
-    font-size: 0.97rem !important;
-    letter-spacing: 0.01em;
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.44);
+    font-weight: 500;
+    font-size: 0.97rem;
+    letter-spacing: normal;
+    text-shadow: none;
 }}
 
 /* Egyetlen ikonforrás: Streamlit Material (:material/… a tab címkében).
@@ -1633,63 +1333,12 @@ small {{
 }}
 
 .stTabs [data-baseweb="tab"]:hover {{
-    background:
-        linear-gradient(145deg, rgba(255, 253, 248, 0.62), rgba(240, 232, 218, 0.44));
-    color: #3a4f69;
-    transform: translateY(-2px);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.82) inset,
-        0 0 0 1px rgba(132, 156, 189, 0.38),
-        0 10px 18px rgba(58, 76, 101, 0.18),
-        0 22px 34px rgba(34, 50, 75, 0.20);
-    text-shadow: none;
+    background: var(--tx-primary-soft);
 }}
 
-.stTabs [data-baseweb="tab"]:hover::before {{
-    background: radial-gradient(ellipse 70% 55% at 50% 50%, rgba(122, 145, 176, 0.18), transparent 65%);
-}}
-
-.stTabs [aria-selected="true"] {{
-    background:
-        linear-gradient(
-            160deg,
-            rgba(252, 252, 249, 0.72),
-            rgba(232, 240, 250, 0.58)
-        ) !important;
-    color: #1f2c3d !important;
-    border-color: rgba(124, 151, 186, 0.92) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.95) inset,
-        0 0 0 1px rgba(255, 230, 188, 0.20) inset,
-        0 0 28px rgba(122, 145, 176, 0.18) inset,
-        0 0 0 1px rgba(124, 151, 186, 0.28),
-        0 10px 18px rgba(48, 65, 90, 0.20),
-        0 24px 40px rgba(28, 42, 64, 0.30) !important;
-    transform: translateY(-3px);
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
-}}
-
-.stTabs [aria-selected="true"]::before {{
-    background: radial-gradient(ellipse 80% 60% at 50% 60%, rgba(122, 145, 176, 0.28), transparent 65%);
-}}
-
-.stTabs [aria-selected="true"]::after {{
-    content: "";
-    position: absolute;
-    left: 16%;
-    right: 16%;
-    bottom: -7px;
-    height: 3px;
-    border-radius: 999px;
-    background: linear-gradient(
-        90deg,
-        transparent,
-        rgba(141, 113, 79, 0.85) 30%,
-        rgba(122, 145, 176, 0.85) 70%,
-        transparent
-    );
-    box-shadow: 0 0 12px rgba(141, 113, 79, 0.45);
-    pointer-events: none;
+.stTabs [role="tab"][aria-selected="true"] {{
+    background: var(--tx-primary);
+    color: white;
 }}
 
 /* Legacy chip-wall flex — Gyorseszközök (.st-key-quick_tools_grid) kivétel:
@@ -1740,44 +1389,14 @@ small {{
     box-shadow: 0 0 8px rgba(123, 151, 187, 0.42);
 }}
 
-.stTabs [aria-selected="true"] {{
-    border-top: 2px solid rgba(122, 145, 176, 0.78) !important;
-}}
-
 .stTabs [data-baseweb="tab-panel"] {{
-    background:
-        linear-gradient(165deg, rgba(255, 253, 248, 0.48), rgba(244, 237, 226, 0.36)),
-        radial-gradient(circle at 0% 0%, rgba(255, 255, 255, 0.38), transparent 52%);
-    backdrop-filter: blur(26px) saturate(135%);
-    -webkit-backdrop-filter: blur(26px) saturate(135%);
-    border: 1px solid rgba(216, 199, 177, 0.78);
-    border-radius: 18px;
+    background: var(--tx-bg);
+    border: 1px solid var(--tx-border);
+    border-radius: var(--tx-radius-surface);
     padding: 1.5rem 1.5rem 1.65rem;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.84) inset,
-        0 -1px 0 rgba(118, 95, 70, 0.08) inset,
-        0 0 0 1px rgba(255, 224, 178, 0.08),
-        0 8px 18px rgba(54, 42, 25, 0.12),
-        0 28px 56px rgba(34, 22, 8, 0.24);
+    box-shadow: var(--tx-shadow-surface);
     margin-bottom: 0.7rem;
     position: relative;
-}}
-
-/* Finom „olvasási köpeny” a üveges panelek szövegén — nem zavarja a háttér átlátszóságát */
-.stTabs [data-baseweb="tab-panel"] p,
-.stTabs [data-baseweb="tab-panel"] li,
-.stTabs [data-baseweb="tab-panel"] label,
-.stTabs [data-baseweb="tab-panel"] .stMarkdown p,
-.stTabs [data-baseweb="tab-panel"] .stMarkdown li {{
-    text-shadow: 0 1px 1px rgba(255, 255, 255, 0.78);
-}}
-
-.stTabs [data-baseweb="tab-panel"] h1,
-.stTabs [data-baseweb="tab-panel"] h2,
-.stTabs [data-baseweb="tab-panel"] h3 {{
-    text-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.72),
-        0 2px 12px rgba(255, 252, 246, 0.55);
 }}
 
 .result-box p,
@@ -1817,28 +1436,6 @@ section[data-testid="stSidebar"] .stAlert {{
     border-radius: 12px !important;
 }}
 
-.stTextInput input,
-.stTextArea textarea,
-.stSelectbox div[data-baseweb="select"] {{
-    background-color: rgba(255, 252, 246, 0.78) !important;
-    color: #2f251b !important;
-    border-radius: 13px !important;
-    border: 1px solid rgba(181, 161, 136, 0.54) !important;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.58),
-        0 5px 12px rgba(74, 51, 28, 0.08);
-    transition: all 0.16s cubic-bezier(0.4, 0.0, 0.2, 1);
-}}
-
-.stTextInput input:focus,
-.stTextArea textarea:focus,
-.stSelectbox div[data-baseweb="select"]:focus-within {{
-    border-color: rgba(112, 144, 184, 0.78) !important;
-    box-shadow:
-        0 0 0 3px rgba(122, 155, 198, 0.24),
-        0 8px 18px rgba(70, 84, 103, 0.14) !important;
-}}
-
 .stTextInput > div,
 .stTextArea > div,
 .stSelectbox > div {{
@@ -1847,7 +1444,7 @@ section[data-testid="stSidebar"] .stAlert {{
 
 .stTextInput input::placeholder,
 .stTextArea textarea::placeholder {{
-    color: rgba(90, 86, 82, 0.62) !important;
+    color: var(--tx-text-muted) !important;
     line-height: 1.55 !important;
     opacity: 1; /* Firefox: a default 0.54 opacity-t felülírjuk a saját rgba-val */
 }}
@@ -2291,32 +1888,8 @@ div[data-testid="stForm"] {{
 .ars-section {{
     margin: 0 0 36px;
     padding: 30px 36px 30px;
-    background:
-        linear-gradient(165deg, rgba(252, 244, 228, 0.40), rgba(238, 224, 198, 0.28)),
-        radial-gradient(circle at 14% -8%, rgba(255, 255, 255, 0.42), transparent 50%);
-    backdrop-filter: blur(32px) saturate(145%);
-    -webkit-backdrop-filter: blur(32px) saturate(145%);
-    border: 1px solid rgba(208, 184, 142, 0.55);
-    border-radius: 22px;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.65) inset,
-        0 -1px 0 rgba(118, 86, 50, 0.10) inset,
-        0 0 0 1px rgba(255, 224, 178, 0.14),
-        0 8px 18px rgba(58, 40, 22, 0.14),
-        0 22px 44px rgba(38, 25, 10, 0.22);
     position: relative;
     overflow: hidden;
-}}
-
-.ars-section::after {{
-    content: "";
-    position: absolute;
-    inset: 0;
-    background:
-        linear-gradient(120deg, rgba(255, 255, 255, 0.44), transparent 40%),
-        radial-gradient(ellipse 80% 30% at 50% -2%, rgba(255, 252, 246, 0.50), transparent 65%);
-    pointer-events: none;
-    border-radius: inherit;
 }}
 
 .ars-poetica {{
@@ -2424,18 +1997,6 @@ div[data-testid="stForm"] {{
 .feedback-wrap {{
     margin: 0 0 36px;
     padding: 28px 34px 30px;
-    background:
-        linear-gradient(165deg, rgba(252, 244, 228, 0.42), rgba(238, 224, 198, 0.30)),
-        radial-gradient(circle at 86% -10%, rgba(122, 145, 176, 0.14), transparent 52%);
-    backdrop-filter: blur(32px) saturate(145%);
-    -webkit-backdrop-filter: blur(32px) saturate(145%);
-    border: 1px solid rgba(208, 184, 142, 0.55);
-    border-radius: 22px;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.65) inset,
-        0 -1px 0 rgba(118, 86, 50, 0.10) inset,
-        0 8px 18px rgba(58, 40, 22, 0.14),
-        0 22px 44px rgba(38, 25, 10, 0.20);
 }}
 
 .feedback-header {{
@@ -2468,11 +2029,8 @@ div[data-testid="stForm"] {{
 
 [data-testid="stForm"] textarea,
 [data-testid="stForm"] input {{
-    background: rgba(255, 251, 244, 0.72) !important;
-    border: 1px solid rgba(180, 150, 110, 0.45) !important;
-    border-radius: 12px !important;
-    font-family: "Lora", Georgia, serif !important;
-    color: #3a2c1d !important;
+    font-family: var(--tx-sans) !important;
+    color: var(--tx-text) !important;
 }}
 
 /* Az űrlapküldő gomb a `.stFormSubmitButton` konténerben van, így a primer
@@ -2486,13 +2044,15 @@ div[data-testid="stForm"] {{
 }}
 
 [data-testid="stForm"] button[kind="primaryFormSubmit"] {{
-    background: linear-gradient(135deg, #5a7a9e, #3d567a) !important;
-    border: 1px solid rgba(61, 86, 122, 0.35) !important;
-    border-radius: 12px !important;
-    font-family: "Inter", "Segoe UI", sans-serif !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.04em;
-    box-shadow: 0 8px 18px rgba(61, 86, 122, 0.22);
+    background: var(--tx-primary) !important;
+    border: 1px solid var(--tx-primary-deep) !important;
+    border-radius: var(--tx-radius-sm) !important;
+    font-family: var(--tx-sans) !important;
+    font-weight: 600 !important;
+    box-shadow: var(--tx-shadow-soft);
+}}
+[data-testid="stForm"] button[kind="primaryFormSubmit"]:hover {{
+    background: var(--tx-primary-hover) !important;
 }}
 
 /* ===== EREDETI SZÖVEG / WORD CARDS ===== */
@@ -3480,50 +3040,6 @@ div[data-testid="stForm"] {{
         font-size: 16px !important;
         padding: 0.6rem 0.7rem !important;
     }}
-}}
-
-/* --------------------------------------------------------------
-   Expander header visibility (centralized — applies to every
-   st.expander in the app: "Mondattani összefoglalás", "Bibliai
-   szöveg kézi beillesztése", etc.). Headers only; expand/collapse
-   behavior and expanded-content styling are untouched.
-   -------------------------------------------------------------- */
-[data-testid="stExpander"],
-.streamlit-expander {{
-    border-radius: var(--ws-radius);
-    overflow: hidden;
-}}
-
-[data-testid="stExpander"] summary,
-.streamlit-expanderHeader {{
-    background: linear-gradient(135deg, var(--ws-blue), var(--ws-blue-deep)) !important;
-    border: 1px solid var(--ws-blue-deep) !important;
-    border-radius: var(--ws-radius);
-    padding: 0.55rem 0.9rem !important;
-    transition: background 0.15s ease, box-shadow 0.15s ease;
-}}
-
-[data-testid="stExpander"] summary *,
-.streamlit-expanderHeader * {{
-    color: #ffffff !important;
-    fill: #ffffff !important;
-}}
-
-[data-testid="stExpander"] summary:hover,
-.streamlit-expanderHeader:hover {{
-    background: linear-gradient(135deg, #6a8ab8, var(--ws-blue)) !important;
-    box-shadow: 0 2px 10px rgba(31, 51, 77, 0.28);
-}}
-
-[data-testid="stExpander"] summary:focus-visible,
-.streamlit-expanderHeader:focus-visible {{
-    outline: 2px solid #ffffff !important;
-    outline-offset: 2px;
-}}
-
-[data-testid="stExpander"] details[open] summary {{
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
 }}
 
 </style>
