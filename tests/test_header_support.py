@@ -37,7 +37,10 @@ def test_support_layout_has_desktop_and_responsive_rules() -> None:
     assert "@media (max-width: 640px)" in APP_SOURCE
     assert ".header-card .header-support-text" in APP_SOURCE
     assert "width: 100%;" in APP_SOURCE
-    assert "background: linear-gradient(180deg, #557cab, #3b628e);" in APP_SOURCE
+    link = APP_SOURCE.split(".header-support-link {{", 1)[1].split("}}", 1)[0]
+    assert "border: 1px solid var(--tx-accent)" in link
+    assert "color: var(--tx-gold)" in link
+    assert ".header-support-link:focus-visible" in APP_SOURCE
     block = APP_SOURCE[APP_SOURCE.index(".header-support {{"):]
     block = block[: block.index("}}")]
     assert "border: none;" in block

@@ -13,20 +13,26 @@ def premium_tokens_css() -> str:
 
 :root {
     /* Textus alap-paletta */
-    --tx-bg: #f5eee2;
-    --tx-surface: rgba(255, 251, 244, 0.88);
-    --tx-surface-strong: rgba(255, 252, 247, 0.94);
-    --tx-primary: #5a7aa8;
-    --tx-primary-deep: #1f334d;
-    --tx-primary-soft: rgba(232, 238, 247, 0.78);
-    --tx-ui-pass: v3-20260902;
-    --tx-btn-primary-top: #6d8bb6;
-    --tx-btn-primary-mid: #4d6f9a;
-    --tx-btn-primary-bot: #3b5a84;
-    --tx-gold: #8a6a3f;
-    --tx-text: #2f2a24;
-    --tx-text-muted: #5d5347;
-    --tx-border: rgba(170, 145, 112, 0.28);
+    --tx-bg: #f8f6f0;
+    --tx-surface: rgba(255, 254, 252, 0.96);
+    --tx-surface-strong: #fffefc;
+    --tx-primary: #193551;
+    --tx-primary-deep: #102a43;
+    --tx-primary-hover: #284e70;
+    --tx-primary-soft: #edf2f6;
+    --tx-accent: #b18a50;
+    --tx-accent-light: #e4c78d;
+    --tx-gold: #785725;
+    --tx-text: #292d32;
+    --tx-text-muted: #52616c;
+    --tx-border: #d8d1c5;
+    --tx-input-border: #a69e91;
+    --tx-focus: #906525;
+    --tx-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+    --tx-serif: Georgia, "Palatino Linotype", serif;
+    --tx-control-height: 40px;
+    --tx-transition: background-color 170ms ease, border-color 170ms ease,
+                     box-shadow 170ms ease, color 170ms ease;
     --tx-success: #6f9a78;
     --tx-warning: #b2853e;
     --tx-danger: #a65d48;
@@ -51,27 +57,26 @@ def premium_tokens_css() -> str:
     --tx-radius-lg: 18px;
     --tx-radius-surface: 12px;
 
-    --tx-shadow-soft: 0 4px 12px rgba(58, 40, 22, 0.08);
-    --tx-shadow-float: 0 10px 24px rgba(38, 25, 10, 0.14);
-    --tx-shadow-surface: 0 1px 2px rgba(58, 40, 22, 0.04), 0 4px 14px rgba(58, 40, 22, 0.05);
-
-    --tx-work-surface: rgba(255, 252, 247, 0.96);
+    --tx-shadow-soft: 0 1px 3px rgba(27, 44, 60, 0.07);
+    --tx-shadow-float: 0 6px 20px rgba(27, 44, 60, 0.12);
+    --tx-shadow-surface: 0 3px 14px rgba(27, 44, 60, 0.07);
+    --tx-work-surface: var(--tx-surface-strong);
     --tx-helper-bg: rgba(236, 242, 248, 0.55);
     --tx-helper-bg-warm: rgba(247, 241, 232, 0.72);
     --tx-prose-width: 72ch;
 
     /* Scoped navigáció / command bar — aliasok a meglévő palettára */
-    --ui-surface: rgba(255, 252, 247, 0.94);
-    --ui-surface-hover: rgba(90, 122, 168, 0.08);
-    --ui-surface-active: rgba(90, 122, 168, 0.14);
-    --ui-border: rgba(170, 145, 112, 0.3);
-    --ui-border-active: rgba(90, 122, 168, 0.4);
-    --ui-text: #2f2a24;
-    --ui-text-muted: #5d5347;
-    --ui-accent: #5a7aa8;
-    --ui-shadow-sm: 0 2px 8px rgba(52, 72, 98, 0.07);
-    --ui-radius-sm: 10px;
-    --ui-radius-md: 14px;
+    --ui-surface: var(--tx-surface);
+    --ui-surface-hover: var(--tx-primary-soft);
+    --ui-surface-active: #e2ebf3;
+    --ui-border: var(--tx-border);
+    --ui-border-active: var(--tx-primary);
+    --ui-text: var(--tx-primary);
+    --ui-text-muted: var(--tx-text-muted);
+    --ui-accent: var(--tx-primary);
+    --ui-shadow-sm: var(--tx-shadow-soft);
+    --ui-radius-sm: var(--tx-radius-sm);
+    --ui-radius-md: var(--tx-radius-md);
     --ui-space-1: 4px;
     --ui-space-2: 8px;
     --ui-space-3: 12px;
@@ -108,11 +113,11 @@ def premium_overlay_css() -> str:
 }
 
 .tx-intro-title {
-    font-family: "Playfair Display", "Cormorant Garamond", Georgia, serif;
+    font-family: var(--tx-serif);
     font-size: clamp(1.5rem, 2.8vw, 2rem);
     line-height: 1.2;
     margin: 0;
-    color: #2a2117;
+    color: var(--tx-primary);
 }
 
 .tx-intro-body {
@@ -301,7 +306,7 @@ div.header-logo img.textus-logo-image.main-logo,
     /* tx-header-v2-marker */
     padding: 22px 28px 30px !important;
     margin-bottom: 1.35rem !important;
-    border-radius: 22px !important;
+    border-radius: var(--tx-radius-surface) !important;
     box-sizing: border-box !important;
 }
 
@@ -331,7 +336,9 @@ div.header-logo img.textus-logo-image.main-logo,
 }
 
 .main-title {
-    font-family: "Cinzel", "Cormorant Garamond", "Palatino Linotype", "Book Antiqua", Georgia, serif !important;
+    font-family: var(--tx-serif) !important;
+    color: var(--tx-primary) !important;
+    font-weight: 500 !important;
     font-size: clamp(2.05rem, 3vw, 2.6rem) !important;
     letter-spacing: 0.14em !important;
     line-height: 1 !important;
@@ -344,7 +351,7 @@ div.header-logo img.textus-logo-image.main-logo,
     font-size: 1.2rem !important;
     font-weight: 500 !important;
     letter-spacing: 0.04em !important;
-    color: #7a8fad !important;
+    color: var(--tx-gold) !important;
     line-height: 1 !important;
     white-space: nowrap !important;
 }
@@ -362,7 +369,7 @@ div.header-logo img.textus-logo-image.main-logo,
     text-transform: none !important;
     font-weight: 500 !important;
     font-size: 0.84rem !important;
-    color: #5a6f8c !important;
+    color: var(--tx-primary) !important;
     text-shadow: none !important;
 }
 
@@ -449,16 +456,15 @@ div.header-logo img.textus-logo-image.main-logo,
     height: 60px !important;
     max-height: 62px !important;
     border-radius: var(--ui-radius-sm) !important;
-    border: 1px solid rgba(170, 145, 112, 0.55) !important;
-    background: rgba(255, 255, 255, 0.98) !important;
+    border: 1px solid var(--ui-border) !important;
+    background: var(--tx-surface-strong) !important;
+    margin-right: 0 !important;
     display: inline-flex !important;
     justify-content: flex-start !important;
     text-align: left !important;
     align-items: center !important;
-    padding: 0 12px !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.92) inset,
-        0 3px 8px rgba(58, 40, 22, 0.1) !important;
+    padding: 0 10px !important;
+    box-shadow: var(--tx-shadow-soft) !important;
     font-weight: 600 !important;
     white-space: normal !important;
     line-height: 1.2 !important;
@@ -527,10 +533,9 @@ div.header-logo img.textus-logo-image.main-logo,
 .tx-quick-tools [data-testid="stTab"]:hover,
 .tx-quick-tools-root [data-baseweb="tab"]:hover,
 .tx-quick-tools-root [data-testid="stTab"]:hover {
-    transform: translateY(-2px) !important;
-    background: rgba(232, 238, 247, 0.92) !important;
-    border-color: rgba(90, 122, 168, 0.55) !important;
-    box-shadow: 0 8px 16px rgba(58, 40, 22, 0.16) !important;
+    background: var(--tx-primary-soft) !important;
+    border-color: var(--tx-primary-hover) !important;
+    box-shadow: var(--tx-shadow-soft) !important;
 }
 
 .st-key-quick_tools_grid [data-baseweb="tab"] [data-testid="stMarkdownContainer"],
@@ -562,9 +567,13 @@ div.header-logo img.textus-logo-image.main-logo,
     overflow: hidden !important;
     text-overflow: ellipsis !important;
     font-size: 0.89rem !important;
+    letter-spacing: normal !important;
     line-height: 1.2 !important;
     margin: 0 !important;
-    color: var(--tx-text) !important;
+    color: var(--tx-primary) !important;
+    font-family: var(--tx-sans) !important;
+    font-weight: 500 !important;
+    text-shadow: none !important;
 }
 
 .st-key-quick_tools_grid [data-baseweb="tab"] [data-testid="stIconMaterial"],
@@ -581,6 +590,7 @@ div.header-logo img.textus-logo-image.main-logo,
     -webkit-font-feature-settings: "liga" 1 !important;
     font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20 !important;
     font-size: 19px !important;
+    font-weight: 400 !important;
     line-height: 1 !important;
     color: var(--ui-accent) !important;
     flex-shrink: 0 !important;
@@ -597,16 +607,18 @@ div.header-logo img.textus-logo-image.main-logo,
 .tx-quick-tools [data-testid="stTab"][aria-selected="true"],
 .tx-quick-tools-root [aria-selected="true"][data-baseweb="tab"],
 .tx-quick-tools-root [data-testid="stTab"][aria-selected="true"] {
-    background: rgba(90, 122, 168, 0.38) !important;
-    border-color: rgba(53, 85, 124, 0.72) !important;
-    color: #102033 !important;
-    /* Bal oldali accent-sáv — egyértelmű "ez van kiválasztva" jelzés,
-       nem csak a háttérszín-árnyalatra hagyatkozva. */
-    box-shadow:
-        inset 3px 0 0 0 var(--tx-primary),
-        0 1px 0 rgba(255, 255, 255, 0.55) inset,
-        0 4px 12px rgba(52, 72, 98, 0.14) !important;
-    transform: translateY(-1px) !important;
+    background: var(--tx-primary) !important;
+    border-color: var(--tx-primary-deep) !important;
+    color: white !important;
+    box-shadow: inset 3px 0 var(--tx-accent-light) !important;
+}
+.st-key-quick_tools_grid [role="tab"][aria-selected="true"] :is([data-testid="stIconMaterial"], [role="img"]) {
+    color: var(--tx-accent-light) !important;
+    text-shadow: none !important;
+}
+.st-key-quick_tools_grid [role="tab"]:focus-visible {
+    outline: 2px solid var(--tx-focus) !important;
+    outline-offset: 2px !important;
 }
 .st-key-quick_tools_grid [aria-selected="true"][data-baseweb="tab"] [data-testid="stMarkdownContainer"] p,
 .st-key-quick_tools_grid [data-testid="stTab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p,
@@ -614,7 +626,16 @@ div.header-logo img.textus-logo-image.main-logo,
 .tx-quick-tools [data-testid="stTab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p,
 .tx-quick-tools-root [aria-selected="true"][data-baseweb="tab"] [data-testid="stMarkdownContainer"] p,
 .tx-quick-tools-root [data-testid="stTab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p {
-    font-weight: 650 !important;
+    color: white !important;
+    font-weight: 600 !important;
+}
+
+/* A leghosszabb címke is elfér a négyoszlopos rácsban. */
+@media (min-width: 1025px) and (max-width: 1199px) {
+    .st-key-quick_tools_grid [role="tab"] [data-testid="stMarkdownContainer"] p {
+        white-space: normal !important;
+        overflow: visible !important;
+    }
 }
 
 @media (max-width: 1024px) {
@@ -869,108 +890,110 @@ body:has(.st-key-passage_search_occasion_field [aria-expanded="true"])
     min-height: 4.1rem !important;
 }
 
-.stExpander {
-    border: 1px solid rgba(170, 145, 112, 0.42) !important;
-    border-radius: var(--tx-radius-md) !important;
-    background: rgba(255, 252, 247, 0.94) !important;
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 2px 6px rgba(58, 40, 22, 0.06) !important;
+/* A keret csak a külső elemé. A nyilat a Streamlit rajzolja.
+   A közvetlen gyermek szelektorok nem örökítik a nyitott állapotot. */
+[data-testid="stExpander"] {
+    border: 1px solid var(--tx-border) !important;
+    border-radius: var(--tx-radius-sm) !important;
+    background: var(--tx-surface-strong);
+    color: var(--tx-text);
+    box-shadow: var(--tx-shadow-soft);
+    transition: var(--tx-transition);
+}
+[data-testid="stExpander"] > details,
+[data-testid="stExpander"] > details > summary {
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: inherit;
+}
+[data-testid="stExpander"] > details > summary {
+    min-height: 44px;
+    padding: 0.55rem 0.9rem !important;
+    color: var(--tx-primary) !important;
+    background: var(--tx-bg) !important;
+    list-style: none;
+    transition: var(--tx-transition);
+}
+[data-testid="stExpander"] > details > summary::-webkit-details-marker {
+    display: none;
+}
+[data-testid="stExpander"] > details > summary p {
+    font-family: var(--tx-sans) !important;
+    font-weight: 600 !important;
+    color: inherit !important;
+    text-shadow: none !important;
+}
+[data-testid="stExpander"] > details > summary [data-testid="stIconMaterial"] {
+    color: var(--tx-gold) !important;
+}
+[data-testid="stExpander"] > details > summary:hover {
+    background: var(--tx-primary-soft) !important;
+}
+[data-testid="stExpander"] > details[open] > summary {
+    background: var(--tx-primary) !important;
+    color: #ffffff !important;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+[data-testid="stExpander"] > details[open] > summary:hover {
+    background: var(--tx-primary-hover) !important;
+}
+[data-testid="stExpander"] > details[open] > summary [data-testid="stIconMaterial"] {
+    color: var(--tx-accent-light) !important;
+}
+[data-testid="stExpander"] > details > summary:focus-visible {
+    outline: 2px solid var(--tx-focus) !important;
+    outline-offset: 2px;
 }
 
 /* ===== Egységes gombhierarchia (alap magasság; scoped nav felülírja) ===== */
-.stButton > button {
-    min-height: 2.4rem !important;
-    border-radius: var(--tx-radius-md) !important;
+.stButton button,
+.st-key-textus_app_toolbar [data-testid="stPopover"] > button {
+    min-height: var(--tx-control-height) !important;
+    padding: 0.5rem 1rem;
+    border-radius: var(--tx-radius-sm) !important;
     font-weight: 600 !important;
-    transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    transition: var(--tx-transition) !important;
 }
-.stButton > button[kind="secondary"],
-.stButton > button[data-testid="stBaseButton-secondary"] {
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 254, 250, 0.98) 0%,
-            rgba(236, 226, 210, 0.9) 100%
-        ) !important;
-    border: 1px solid rgba(170, 145, 112, 0.46) !important;
-    color: var(--tx-primary-deep) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.9) inset,
-        0 -1px 0 rgba(86, 64, 38, 0.08) inset,
-        0 3px 8px rgba(58, 40, 22, 0.1) !important;
+.stButton button[kind="secondary"],
+.stButton button[data-testid="stBaseButton-secondary"],
+.st-key-textus_app_toolbar [data-testid="stPopover"] > button {
+    background: var(--tx-surface-strong) !important;
+    border: 1px solid var(--tx-border) !important;
+    color: var(--tx-primary) !important;
+    box-shadow: var(--tx-shadow-soft) !important;
 }
-.stButton > button[kind="secondary"]:hover,
-.stButton > button[data-testid="stBaseButton-secondary"]:hover {
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 255, 252, 1) 0%,
-            rgba(232, 238, 247, 0.94) 100%
-        ) !important;
-    border-color: rgba(90, 122, 168, 0.48) !important;
-    transform: translateY(-1px) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.95) inset,
-        0 6px 14px rgba(52, 72, 98, 0.14) !important;
+.stButton button[kind="secondary"]:hover,
+.stButton button[data-testid="stBaseButton-secondary"]:hover,
+.st-key-textus_app_toolbar [data-testid="stPopover"] > button:hover {
+    background: var(--tx-primary-soft) !important;
+    border-color: var(--tx-primary-hover) !important;
 }
-.stButton > button[kind="primary"],
-.stButton > button[data-testid="stBaseButton-primary"],
-.stButton > button[kind="primaryFormSubmit"] {
-    background:
-        linear-gradient(
-            180deg,
-            var(--tx-btn-primary-top) 0%,
-            var(--tx-btn-primary-mid) 52%,
-            var(--tx-btn-primary-bot) 100%
-        ) !important;
-    border: 1px solid #35557c !important;
+.stButton button[kind="primary"],
+.stButton button[data-testid="stBaseButton-primary"],
+.stButton button[kind="primaryFormSubmit"] {
+    background: var(--tx-primary) !important;
+    border: 1px solid var(--tx-primary-deep) !important;
     color: #ffffff !important;
-    text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.28) inset,
-        0 4px 10px rgba(31, 51, 77, 0.28) !important;
+    box-shadow: var(--tx-shadow-soft) !important;
 }
-.stButton > button[kind="primary"]::before,
-.stButton > button[kind="primary"]::after,
-.stButton > button[kind="primaryFormSubmit"]::before,
-.stButton > button[kind="primaryFormSubmit"]::after,
-.stButton > button[data-testid="stBaseButton-primary"]::before,
-.stButton > button[data-testid="stBaseButton-primary"]::after {
-    content: none !important;
-    display: none !important;
-    background: none !important;
-    opacity: 0 !important;
+.stButton button[kind="primary"] [data-testid="stMarkdownContainer"] p,
+.stButton button[data-testid="stBaseButton-primary"] p,
+.stButton button[kind="primaryFormSubmit"] p,
+.stButton button[kind="primary"] [data-testid="stIconMaterial"] {
+    color: white !important;
+    text-shadow: none !important;
 }
-.stButton > button[kind="primary"] [data-testid="stMarkdownContainer"] p,
-.stButton > button[data-testid="stBaseButton-primary"] [data-testid="stMarkdownContainer"] p,
-.stButton > button[kind="primary"] > div > p,
-.stButton > button[kind="primaryFormSubmit"] > div > p,
-.stButton > button[kind="primary"] [data-testid="stIconMaterial"],
-.stButton > button[data-testid="stBaseButton-primary"] [data-testid="stIconMaterial"] {
-    color: #ffffff !important;
-    text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
+.stButton button[kind="primary"]:hover,
+.stButton button[data-testid="stBaseButton-primary"]:hover {
+    background: var(--tx-primary-hover) !important;
 }
-.stButton > button[kind="primary"]:hover,
-.stButton > button[data-testid="stBaseButton-primary"]:hover {
-    background:
-        linear-gradient(
-            180deg,
-            #7a98c0 0%,
-            #5a7aa8 52%,
-            #45678f 100%
-        ) !important;
-    transform: translateY(-1px) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.34) inset,
-        0 7px 14px rgba(31, 51, 77, 0.32) !important;
+.stButton button:not(:disabled):active {
+    box-shadow: inset 0 2px 4px rgba(16, 42, 67, 0.22) !important;
 }
-.stButton > button:active {
-    transform: translateY(1px) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.18) inset,
-        0 1px 3px rgba(31, 51, 77, 0.28) inset !important;
-}
-.stButton > button:focus-visible {
-    outline: 2px solid rgba(90, 122, 168, 0.55) !important;
+.stButton button:focus-visible,
+.st-key-textus_app_toolbar [data-testid="stPopover"] > button:focus-visible {
+    outline: 2px solid var(--tx-focus) !important;
     outline-offset: 2px !important;
 }
 
@@ -1087,18 +1110,10 @@ body:has(.st-key-passage_search_occasion_field [aria-expanded="true"])
     margin: 0 0 10px !important;
     padding: 8px 12px !important;
     box-sizing: border-box !important;
-    border-radius: 14px !important;
-    border: 1px solid rgba(170, 145, 112, 0.32) !important;
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 253, 248, 0.97) 0%,
-            rgba(247, 239, 226, 0.92) 100%
-        ) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.92) inset,
-        0 -1px 0 rgba(86, 64, 38, 0.06) inset,
-        0 8px 18px rgba(58, 40, 22, 0.08) !important;
+    border-radius: var(--tx-radius-md) !important;
+    border: 1px solid var(--tx-border) !important;
+    background: var(--tx-surface) !important;
+    box-shadow: var(--tx-shadow-surface) !important;
     min-height: 54px !important;
 }
 
@@ -1214,8 +1229,8 @@ body:has(.st-key-passage_search_occasion_field [aria-expanded="true"])
 
 .st-key-textus_app_toolbar .stButton button,
 .st-key-textus_app_toolbar [data-testid="stPopover"] > button {
-    min-height: 40px !important;
-    height: 40px !important;
+    min-height: var(--tx-control-height) !important;
+    height: var(--tx-control-height) !important;
     padding: 0 0.7rem !important;
     border-radius: 10px !important;
     font-weight: 650 !important;
@@ -1224,71 +1239,9 @@ body:has(.st-key-passage_search_occasion_field [aria-expanded="true"])
     align-items: center !important;
     white-space: nowrap !important;
     width: auto !important;
-    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, background 0.14s ease !important;
+    transition: var(--tx-transition) !important;
 }
 
-.st-key-textus_app_toolbar .stButton button[kind="secondary"],
-.st-key-textus_app_toolbar [data-testid="stPopover"] > button {
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 254, 250, 0.98) 0%,
-            rgba(236, 226, 210, 0.9) 100%
-        ) !important;
-    border: 1px solid rgba(170, 145, 112, 0.46) !important;
-    color: var(--tx-primary-deep) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.9) inset,
-        0 -1px 0 rgba(86, 64, 38, 0.08) inset,
-        0 3px 8px rgba(58, 40, 22, 0.1) !important;
-}
-
-.st-key-textus_app_toolbar .stButton button[kind="secondary"]:hover,
-.st-key-textus_app_toolbar [data-testid="stPopover"] > button:hover {
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 255, 252, 1) 0%,
-            rgba(232, 238, 247, 0.94) 100%
-        ) !important;
-    border-color: rgba(90, 122, 168, 0.48) !important;
-    transform: translateY(-1px) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.95) inset,
-        0 6px 14px rgba(52, 72, 98, 0.14) !important;
-}
-
-.st-key-textus_app_toolbar .stButton button[kind="primary"] {
-    background:
-        linear-gradient(
-            180deg,
-            var(--tx-btn-primary-top) 0%,
-            var(--tx-btn-primary-mid) 52%,
-            var(--tx-btn-primary-bot) 100%
-        ) !important;
-    border: 1px solid #35557c !important;
-    color: #ffffff !important;
-    text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.28) inset,
-        0 4px 10px rgba(31, 51, 77, 0.28) !important;
-}
-
-.st-key-textus_app_toolbar .stButton button[kind="primary"] [data-testid="stMarkdownContainer"] p,
-.st-key-textus_app_toolbar .stButton button[kind="primary"] [data-testid="stIconMaterial"] {
-    color: #ffffff !important;
-}
-
-.st-key-textus_app_toolbar .stButton button[kind="primary"]:hover {
-    background:
-        linear-gradient(
-            180deg,
-            #7a98c0 0%,
-            #5a7aa8 52%,
-            #45678f 100%
-        ) !important;
-    transform: translateY(-1px) !important;
-}
 .st-key-textus_app_toolbar .stButton button:active,
 .st-key-textus_app_toolbar [data-testid="stPopover"] > button:active {
     transform: translateY(0) !important;
@@ -1793,6 +1746,9 @@ div[data-baseweb="popover"]:has([class*="st-key-project_picker_content"]) [class
         gap: 0 !important;
         font-size: 0 !important;
     }
+    .st-key-textus_app_toolbar .st-key-bar_overflow_more button {
+        min-width: 44px !important;
+    }
     .st-key-textus_app_toolbar .st-key-bar_project_save button [data-testid="stIconMaterial"],
     .st-key-textus_app_toolbar .st-key-bar_project_save_as_new button [data-testid="stIconMaterial"],
     .st-key-textus_app_toolbar .st-key-bar_projects_popover button [data-testid="stIconMaterial"],
@@ -2234,12 +2190,12 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
     row-gap: 0.1rem;
 }
 .tx-work-section-title {
-    font-family: "Playfair Display", "Cormorant Garamond", Georgia, serif;
+    font-family: var(--tx-serif);
     font-size: clamp(17px, 1.65vw, 20px);
     font-weight: 650;
     line-height: 1.2;
     margin: 0;
-    color: #2a2117;
+    color: var(--tx-primary);
     flex: 0 0 auto;
 }
 .tx-work-section-body {
@@ -2262,11 +2218,9 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
 /* ===== 2. Munkafelület — egy feladat = egy emelt panel ===== */
 [class*="st-key-tx_work_surface"] {
     background: var(--tx-work-surface) !important;
-    border: 1px solid rgba(170, 145, 112, 0.24) !important;
+    border: 1px solid var(--tx-border) !important;
     border-radius: var(--tx-radius-surface) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.78) inset,
-        0 6px 16px rgba(58, 40, 22, 0.06) !important;
+    box-shadow: var(--tx-shadow-soft) !important;
     padding: 12px 16px !important;
     margin: 0 0 16px !important;
 }
@@ -2368,17 +2322,20 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
     max-width: var(--tx-prose-width);
 }
 
-/* Kék csak aktív / fókusz / elsődleges — ne minden keret */
-[class*="st-key-tx_work_surface"] [data-baseweb="input"] > div,
-[class*="st-key-tx_work_surface"] [data-baseweb="textarea"] > div,
-[class*="st-key-tx_work_surface"] [data-baseweb="select"] > div {
-    border-color: rgba(170, 145, 112, 0.28) !important;
+/* A mezőnek egy kerete van a natív vezérlő körül. */
+.stTextInput [data-baseweb="input"],
+.stTextArea [data-baseweb="textarea"],
+.stSelectbox [data-baseweb="select"] > div {
+    border: 1px solid var(--tx-input-border) !important;
+    border-radius: var(--tx-radius-sm) !important;
+    background: var(--tx-surface-strong) !important;
+    transition: var(--tx-transition);
 }
-[class*="st-key-tx_work_surface"] [data-baseweb="input"] > div:focus-within,
-[class*="st-key-tx_work_surface"] [data-baseweb="textarea"] > div:focus-within,
-[class*="st-key-tx_work_surface"] [data-baseweb="select"] > div:focus-within {
-    border-color: rgba(90, 122, 168, 0.55) !important;
-    box-shadow: 0 0 0 1px rgba(90, 122, 168, 0.22) !important;
+.stTextInput [data-baseweb="input"]:focus-within,
+.stTextArea [data-baseweb="textarea"]:focus-within,
+.stSelectbox [data-baseweb="select"] > div:focus-within {
+    border-color: var(--tx-primary) !important;
+    box-shadow: 0 0 0 2px rgba(25, 53, 81, 0.18) !important;
 }
 
 /* ===== Workspace switcher — kompakt, címke-only szegmensek ===== */
@@ -2401,18 +2358,11 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
     box-sizing: border-box !important;
     width: 100% !important;
     max-width: 100% !important;
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 253, 248, 0.96) 0%,
-            rgba(244, 235, 220, 0.9) 100%
-        ) !important;
-    border: 1px solid rgba(170, 145, 112, 0.34) !important;
+    background: var(--tx-surface) !important;
+    border: 1px solid var(--tx-border) !important;
     border-radius: var(--ui-radius-md) !important;
     padding: 5px !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.88) inset,
-        0 8px 18px rgba(58, 40, 22, 0.08) !important;
+    box-shadow: var(--tx-shadow-surface) !important;
 }
 
 .st-key-workspace_switcher [data-testid="stColumn"] {
@@ -2515,16 +2465,9 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
 }
 
 .st-key-workspace_switcher .stButton button:hover {
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255, 254, 250, 0.9) 0%,
-            rgba(232, 238, 247, 0.72) 100%
-        ) !important;
-    border-color: rgba(90, 122, 168, 0.28) !important;
+    background: var(--tx-primary-soft) !important;
+    border-color: var(--tx-border) !important;
     color: var(--tx-primary-deep) !important;
-    transform: translateY(-1px) !important;
-    box-shadow: 0 4px 10px rgba(52, 72, 98, 0.1) !important;
 }
 
 .st-key-workspace_switcher .stButton button:active {
@@ -2539,14 +2482,14 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
     right: 12px !important;
     bottom: 0 !important;
     height: 0 !important;
-    background: var(--ui-accent) !important;
+    background: var(--tx-accent-light) !important;
     border-radius: 2px 2px 0 0 !important;
     transition: height 170ms ease !important;
     pointer-events: none !important;
 }
 
 .st-key-workspace_switcher .stButton button:focus-visible {
-    outline: 2px solid rgba(90, 122, 168, 0.5) !important;
+    outline: 2px solid var(--tx-focus) !important;
     outline-offset: 2px !important;
 }
 
@@ -2566,12 +2509,12 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
 }
 
 .st-key-workspace_intro .tx-intro-title {
-    font-family: "Playfair Display", "Cormorant Garamond", Georgia, serif !important;
+    font-family: var(--tx-serif) !important;
     font-size: 26px !important;
     font-weight: 650 !important;
     line-height: 1.15 !important;
     margin: 0 !important;
-    color: #2a2117 !important;
+    color: var(--tx-primary) !important;
 }
 
 .st-key-workspace_intro .tx-intro-body {
@@ -2834,19 +2777,10 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
    szegély; másodlagos = tompább, de MINDIG jól látható, telt háttér. */
 [class*="st-key-sw_refine_"] button[data-testid="stBaseButton-primary"],
 [class*="st-key-sw_flat_"] button[data-testid="stBaseButton-primary"] {
-    background:
-        linear-gradient(
-            180deg,
-            var(--tx-btn-primary-top) 0%,
-            var(--tx-btn-primary-mid) 52%,
-            var(--tx-btn-primary-bot) 100%
-        ) !important;
-    border: 1px solid #35557c !important;
-    color: #ffffff !important;
-    text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.28) inset,
-        0 4px 10px rgba(31, 51, 77, 0.28) !important;
+    background: var(--tx-primary) !important;
+    border: 1px solid var(--tx-primary-deep) !important;
+    color: white !important;
+    box-shadow: var(--tx-shadow-soft) !important;
     font-weight: 650 !important;
 }
 [class*="st-key-sw_refine_"] button[data-testid="stBaseButton-primary"] [data-testid="stMarkdownContainer"] p,
@@ -2857,15 +2791,7 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
 }
 [class*="st-key-sw_refine_"] button[data-testid="stBaseButton-primary"]:hover,
 [class*="st-key-sw_flat_"] button[data-testid="stBaseButton-primary"]:hover {
-    background:
-        linear-gradient(
-            180deg,
-            #7a98c0 0%,
-            #5a7aa8 52%,
-            #45678f 100%
-        ) !important;
-    border-color: #35557c !important;
-    transform: translateY(-1px) !important;
+    background: var(--tx-primary-hover) !important;
 }
 [class*="st-key-sw_refine_"] button[data-testid="stBaseButton-primary"]:active,
 [class*="st-key-sw_flat_"] button[data-testid="stBaseButton-primary"]:active {
@@ -3007,54 +2933,4 @@ div[data-baseweb="popover"] [data-testid="stPopoverBody"]::-webkit-scrollbar-thu
 [data-testid="stVerticalBlockBorderWrapper"]:has([class*="st-key-sw_refine_quick_"]) [data-testid="stExpander"] summary p {
     font-size: 0.82rem !important;
 }
-
-/* tx-ui-pass-v3-20260902 — last-wins a korábbi app.py CTA-blokk ellen */
-:root {
-    --tx-ui-pass: v3-20260902;
-}
-.stButton > button[kind="primary"],
-.stButton > button[kind="primaryFormSubmit"],
-.stButton > button[data-testid="stBaseButton-primary"] {
-    background-color: #4d6f9a !important;
-    background-image: linear-gradient(180deg, #6d8bb6 0%, #4d6f9a 52%, #3b5a84 100%) !important;
-    color: #ffffff !important;
-    border: 1px solid #35557c !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.28) inset,
-        0 4px 10px rgba(31, 51, 77, 0.28) !important;
-}
-.st-key-bible_text_ruf_load_btn button,
-.st-key-bible_text_ruf_load_btn [data-testid="stBaseButton-primary"] {
-    background-color: #4d6f9a !important;
-    background-image: linear-gradient(180deg, #6d8bb6 0%, #4d6f9a 52%, #3b5a84 100%) !important;
-    color: #ffffff !important;
-    border: 1px solid #35557c !important;
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.28) inset,
-        0 4px 10px rgba(31, 51, 77, 0.28) !important;
-}
-.stButton > button[kind="primary"]::before,
-.stButton > button[kind="primary"]::after,
-.stButton > button[kind="primaryFormSubmit"]::before,
-.stButton > button[kind="primaryFormSubmit"]::after {
-    content: none !important;
-    display: none !important;
-    background: none !important;
-    opacity: 0 !important;
-}
-.stButton > button[kind="primary"] > div > p,
-.stButton > button[kind="primaryFormSubmit"] > div > p,
-.stButton > button[kind="primary"] [data-testid="stMarkdownContainer"] p,
-.stButton > button[kind="primaryFormSubmit"] [data-testid="stMarkdownContainer"] p {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-    text-shadow: 0 1px 0 rgba(18, 32, 48, 0.25) !important;
-}
-.st-key-bible_text_ruf_load_btn button,
-.st-key-bible_text_ruf_load_btn button *,
-.st-key-bible_text_ruf_load_btn button p {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-}
 """.strip()
-

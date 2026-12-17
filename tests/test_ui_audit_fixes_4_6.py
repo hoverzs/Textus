@@ -291,13 +291,22 @@ def test_preview_shows_manual_source_and_keeps_stored_translation():
 # --- 6. Kontraszt ------------------------------------------------------------------
 
 
-def test_map_expander_header_is_white_and_content_stays_dark():
+def test_map_uses_shared_single_frame_and_scoped_header_contrast():
+    from ui_theme import premium_overlay_css
+
     src = (ROOT / "biblical_map_ui.py").read_text(encoding="utf-8")
-    header_rule = src[src.index(".st-key-biblical_map_cta [data-testid=\"stExpander\"] summary span,"):]
-    header_rule = header_rule[: header_rule.index("}")]
-    assert "color: #ffffff !important" in header_rule
-    # a lenyitó tartalmának sötét szövegszíne megmarad (világos háttér)
-    assert 'color: #2a2117 !important' in src
+    assert src.count('st.expander("Bibliai térkép"') == 1
+    assert ".st-key-biblical_map_cta " not in src
+    css = premium_overlay_css()
+    panel = '[data-testid="stExpander"]'
+    for selector, expected in (
+        (panel, ("border: 1px solid", "color: var(--tx-text)")),
+        (panel + " > details > summary", ("border: 0", "box-shadow: none")),
+        (panel + " > details[open] > summary", ("var(--tx-primary)", "color: #ffffff")),
+    ):
+        rule = css.split(selector + " {", 1)[1].split("}", 1)[0]
+        assert all(value in rule for value in expected)
+    assert panel + " details[open] summary" not in APP_SRC
 
 
 def test_feedback_submit_button_text_is_white():
