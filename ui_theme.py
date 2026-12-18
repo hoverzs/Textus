@@ -299,7 +299,7 @@ div.header-logo img.textus-logo-image.main-logo,
     background-image: none !important;
     opacity: 1 !important;
     mix-blend-mode: normal !important;
-    filter: drop-shadow(0 4px 12px rgba(20, 32, 54, 0.22)) !important;
+    filter: drop-shadow(0 1px 2px rgba(20, 32, 54, 0.12)) !important;
 }
 
 .main-card.header-card {
