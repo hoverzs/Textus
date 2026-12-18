@@ -180,7 +180,7 @@ FEEDBACK_TO_EMAIL = "hoverzsolt@gmail.com"
 
 st.set_page_config(
     page_title=f"{APP_NAME} {APP_VERSION}",
-    page_icon="Textus_logo_transparent.png",
+    page_icon="Textus_TX_favicon.png",
     layout="wide"
 )
 
@@ -394,6 +394,7 @@ background_file = find_file([
 ])
 
 logo_file = find_file([
+    "Textus_TX_logo.png",
     "Textus_logo_transparent.png",
     "textus_logo_transparent.png",
     "textus_logo.png",
@@ -7731,7 +7732,7 @@ if not background_file:
 
 if not logo_file:
     st.info(
-        "Logó nem található. Neve legyen Textus_logo_transparent.png "
+        "Logó nem található. Neve legyen Textus_TX_logo.png "
         "(vagy textus_logo.png), és ugyanabban a mappában legyen, mint az app.py."
     )
 
