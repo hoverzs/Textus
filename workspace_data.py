@@ -32,6 +32,10 @@ from writing_desk_chat import (
     WRITING_DESK_CHAT_KEY,
     normalize_writing_desk_chat,
 )
+from cutting_table_data import (
+    CUTTING_TABLE_KEY,
+    normalize_cutting_table,
+)
 
 # Meglévő workspace-export kulcsok (app.py serialize_workspace).
 WORKSPACE_STR_KEYS: list[str] = [
@@ -106,6 +110,9 @@ PROJECT_NESTED_KEYS: list[str] = [
     # állapotának része — korábban explicit ki volt zárva
     # (lásd EXCLUDED_SESSION_KEYS lentebb, "_wd_helper_chat" már nincs benne).
     WRITING_DESK_CHAT_KEY,
+    # Vágóasztal (2026-12): a vázlat külön munkapéldányai — opcionális,
+    # hiányzó kulcsnál determinisztikus üres alapérték.
+    CUTTING_TABLE_KEY,
 ]
 
 PROJECT_DATA_STR_KEYS: list[str] = WORKSPACE_STR_KEYS + PROJECT_EXTRA_STR_KEYS
@@ -315,6 +322,9 @@ def build_workspace_payload(
     payload[SERMON_WORKSHOP_KEY] = normalize_sermon_workshop(
         state.get(SERMON_WORKSHOP_KEY)
     )
+    # Vágóasztal: a munkamenet-fájl is vigye, különben a visszatöltés
+    # törölné a munkapéldányt (vagy idegen projekté maradna bent).
+    payload[CUTTING_TABLE_KEY] = normalize_cutting_table(state.get(CUTTING_TABLE_KEY))
     return payload
 
 
@@ -353,6 +363,7 @@ def build_project_data(
     )
     payload[WRITING_DESK_KEY] = normalize_writing_desk(state.get(WRITING_DESK_KEY))
     payload[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(state.get(WRITING_DESK_CHAT_KEY))
+    payload[CUTTING_TABLE_KEY] = normalize_cutting_table(state.get(CUTTING_TABLE_KEY))
 
     # Biztonsági szűrés: kizárt / titkos / futásidejű kulcsok soha ne maradjanak.
     for excluded in EXCLUDED_SESSION_KEYS:
@@ -500,6 +511,11 @@ def sanitize_project_data_report(
                 value, path=key_s, depth=1, report=report
             )
             clean[key_s] = normalize_writing_desk_chat(nested)
+        elif key_s == CUTTING_TABLE_KEY:
+            nested = _sanitize_value(
+                value, path=key_s, depth=1, report=report
+            )
+            clean[key_s] = normalize_cutting_table(nested)
         else:
             cleaned = _sanitize_value(
                 value, path=key_s, depth=1, report=report
@@ -531,6 +547,8 @@ def sanitize_project_data_report(
         clean[WRITING_DESK_KEY] = normalize_writing_desk(None)
     if WRITING_DESK_CHAT_KEY not in clean:
         clean[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(None)
+    if CUTTING_TABLE_KEY not in clean:
+        clean[CUTTING_TABLE_KEY] = normalize_cutting_table(None)
 
     # Titkok soha
     for excluded in EXCLUDED_SESSION_KEYS:
@@ -626,6 +644,7 @@ def project_content_fingerprint(state: Mapping[str, Any]) -> str:
     )
     payload[WRITING_DESK_KEY] = normalize_writing_desk(state.get(WRITING_DESK_KEY))
     payload[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(state.get(WRITING_DESK_CHAT_KEY))
+    payload[CUTTING_TABLE_KEY] = normalize_cutting_table(state.get(CUTTING_TABLE_KEY))
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 

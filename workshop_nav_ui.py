@@ -527,11 +527,14 @@ def render_primary_view_switcher(
     subtitles: Mapping[str, str] | None = None,
     key: str = "ui_mode",
 ) -> str:
-    """Háromelemű module switcher — egyenlő szélességű szegmensek.
+    """Főnézet-váltó — egyenlő szélességű szegmensek.
 
     A nézetváltási state és logika változatlan: a `key` (alapból `ui_mode`)
     értéke marad a nézet forrása. A gombok `secondary` típusúak (a Streamlit
     primary kék kitöltését CSS/kulcs alapján kerüljük el).
+
+    Négy nézetnél (Vágóasztal, 2026-12) keskeny képernyőn 2 × 2 rácsba
+    rendeződik; három nézetnél a korábbi stílus változatlan.
     """
     opts = [str(o) for o in (options or ("workshop", "sermon_workshop"))]
     label_map = dict(_DEFAULT_UI_MODE_LABELS)
@@ -623,7 +626,15 @@ def render_primary_view_switcher(
             "hyphens:none!important;}"
             f"{scope} .stButton button [data-testid='stMarkdownContainer'] p{{"
             "font-size:0.84rem!important;}"
-            "}"
+            # Négy nézet egy sorban telefonon olvashatatlanul szűk lenne:
+            # 2 × 2 rács, a sorrend (balról jobbra, fentről le) megmarad.
+            + (
+                f"{scope} [data-testid='stHorizontalBlock']{{"
+                "grid-template-columns:repeat(2,minmax(0,1fr))!important;}"
+                if len(opts) == 4
+                else ""
+            )
+            + "}"
             # 400 px alatt az egyszavas „Textusműhely” félkövéren sem törhet
             # szó közben: kisebb betű és belső margó.
             "@media (max-width:400px){"

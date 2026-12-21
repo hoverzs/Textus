@@ -119,24 +119,30 @@ def test_hidden_toolbar_actions_still_exist_in_the_overflow_menu():
 # --- nézetváltó ------------------------------------------------------------------
 
 
-def _switcher_css() -> str:
+def _switcher_css(*, with_cutting_table: bool = False) -> str:
     """A nézetváltó tényleges, kirajzolt <style> blokkja (AppTest)."""
     from streamlit.testing.v1 import AppTest
 
-    def _app() -> None:
+    def _app(with_cutting_table: bool) -> None:
         from workshop_nav_ui import render_workspace_switcher
 
+        options = ["workshop", "sermon_workshop", "writing_desk"]
+        if with_cutting_table:
+            options.insert(2, "cutting_table")
         render_workspace_switcher(
-            options=["workshop", "sermon_workshop", "writing_desk"],
+            options=options,
             labels={
                 "workshop": "Textusműhely",
                 "sermon_workshop": "Igehirdetési műhely",
+                "cutting_table": "Vágóasztal",
                 "writing_desk": "Íróasztal",
             },
             key="ui_mode",
         )
 
-    at = AppTest.from_function(_app).run()
+    at = AppTest.from_function(
+        _app, kwargs={"with_cutting_table": with_cutting_table}
+    ).run()
     assert not at.exception, [e.value for e in at.exception]
     styles = [m.value for m in at.markdown if "st-key-workspace_switcher" in str(m.value)]
     assert len(styles) == 1
@@ -161,6 +167,20 @@ def test_switcher_desktop_rules_unchanged():
     assert "min-height:52px!important;" in base
     assert "grid-template-columns:repeat(3,minmax(0,1fr))!important;" in base
     assert "white-space:normal" not in base
+    # Három nézetnél nincs 2 × 2 rács keskeny képernyőn sem.
+    (narrow,) = _media_blocks(css, "@media (max-width:520px)")
+    assert "repeat(2,minmax(0,1fr))" not in narrow
+
+
+def test_switcher_with_cutting_table_uses_four_columns_and_2x2_on_phone():
+    css = _switcher_css(with_cutting_table=True)
+    base = _base_css(css)
+    assert "grid-template-columns:repeat(4,minmax(0,1fr))!important;" in base
+    (narrow,) = _media_blocks(css, "@media (max-width:520px)")
+    assert "grid-template-columns:repeat(2,minmax(0,1fr))!important;" in narrow
+    assert "white-space:normal!important" in narrow
+    (tiny,) = _media_blocks(css, "@media (max-width:400px)")
+    assert "font-size:0.78rem!important" in tiny
 
 
 @pytest.mark.parametrize(

@@ -84,6 +84,18 @@ from writing_desk_ui import (
     render_writing_desk_shell,
 )
 from writing_desk_dev_seed import maybe_apply_writing_desk_dev_seed
+from cutting_table_data import (
+    CUTTING_TABLE_KEY,
+    cutting_table_has_content,
+    get_default_cutting_table,
+    normalize_cutting_table,
+)
+from cutting_table_ui import (
+    CUTTING_TABLE_LABEL,
+    CUTTING_TABLE_MODE,
+    begin_cutting_table_resync,
+    render_cutting_table_shell,
+)
 from workshop_nav_ui import (
     QUICK_TOOLS_TAB_LABELS,
     render_app_toolbar,
@@ -4668,6 +4680,12 @@ def deserialize_workspace(raw_bytes):
     )
     ensure_writing_desk_state(st.session_state)
     begin_writing_desk_draft_resync()
+    # Vágóasztal: a fájl munkapéldányai, régi fájlnál üres alap — ne
+    # maradjon bent az előző munka munkapéldánya.
+    st.session_state[CUTTING_TABLE_KEY] = normalize_cutting_table(
+        obj.get(CUTTING_TABLE_KEY)
+    )
+    begin_cutting_table_resync(st.session_state)
     _queue_project_widget_sync_from_state()
     # RESET 3B-6a: az importált fájl sosem tartalmazza ezeket (tisztán
     # futásidejű állapot) — a betöltés előtti, esetleg más tartalomhoz
@@ -4947,6 +4965,11 @@ def _apply_project_data_to_session(project_data: dict) -> None:
     st.session_state[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(
         project_data.get(WRITING_DESK_CHAT_KEY)
     )
+    # Vágóasztal (2026-12): régi projektnél hiányzó kulcs → üres alap.
+    st.session_state[CUTTING_TABLE_KEY] = normalize_cutting_table(
+        project_data.get(CUTTING_TABLE_KEY)
+    )
+    begin_cutting_table_resync(st.session_state)
     # Igehely-keresés alkalom típusa a háttérrel összhangban
     _occ_type = str(
         (st.session_state.get(OCCASION_CONTEXT_KEY) or {}).get("occasion_type") or ""
@@ -4991,6 +5014,8 @@ def _workspace_has_substantive_content() -> bool:
     if st.session_state.get("basket"):
         return True
     if writing_desk_has_content(st.session_state.get(WRITING_DESK_KEY)):
+        return True
+    if cutting_table_has_content(st.session_state.get(CUTTING_TABLE_KEY)):
         return True
     return False
 
@@ -5416,6 +5441,8 @@ def _clear_workspace_content() -> None:
     st.session_state[SERMON_WORKSHOP_KEY] = get_default_sermon_workshop()
     st.session_state[WRITING_DESK_KEY] = get_default_writing_desk()
     st.session_state[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(None)
+    st.session_state[CUTTING_TABLE_KEY] = get_default_cutting_table()
+    begin_cutting_table_resync(st.session_state)
     ensure_text_workshop_state(st.session_state)
     ensure_sermon_workshop_state(st.session_state)
     # Új munka: a felhasználó alapértelmezett homiletikai modellje.
@@ -7764,6 +7791,7 @@ _render_project_status_bar()
 _UI_MODE_LABELS = {
     "workshop": "Textusműhely",
     "sermon_workshop": "Igehirdetési műhely",
+    CUTTING_TABLE_MODE: CUTTING_TABLE_LABEL,
     WRITING_DESK_MODE: WRITING_DESK_LABEL,
 }
 
@@ -8006,6 +8034,7 @@ def render_original_text_panel() -> None:
 if st.session_state.get("ui_mode") not in (
     "workshop",
     "sermon_workshop",
+    CUTTING_TABLE_MODE,
     WRITING_DESK_MODE,
 ):
     st.session_state["ui_mode"] = "workshop"
@@ -8529,7 +8558,7 @@ if st.session_state.get("shell_panel") == "illustration_review":
         st.stop()
 
 render_workspace_switcher(
-    options=["workshop", "sermon_workshop", WRITING_DESK_MODE],
+    options=["workshop", "sermon_workshop", CUTTING_TABLE_MODE, WRITING_DESK_MODE],
     labels=_UI_MODE_LABELS,
     key="ui_mode",
 )
@@ -8541,6 +8570,16 @@ if st.session_state.get("ui_mode") == "sermon_workshop":
     except Exception:
         pass
     render_sermon_workshop_shell(generate_fn=generate_text)
+    st.stop()
+
+# Vágóasztal: opcionális, kézi munkafelület — szándékosan NEM kap
+# generate_fn-t, így MI-hívást szerkezetileg sem indíthat.
+if st.session_state.get("ui_mode") == CUTTING_TABLE_MODE:
+    try:
+        track_app_navigation()
+    except Exception:
+        pass
+    render_cutting_table_shell()
     st.stop()
 
 if st.session_state.get("ui_mode") == WRITING_DESK_MODE:
