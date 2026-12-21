@@ -1,0 +1,106 @@
+# 06 · 9. pont · Elfogadási próbák
+#
+# kind = "technical": hálózat nélkül, programmal ellenőrizhető rész
+#                     (mi megy ki, milyen címkével; hívás nélküli eset).
+# kind = "pastoral":  csak élő modellel és lelkészi értékeléssel zárható le.
+# Egy eset mindkettő lehet: a technikai rész a `technical_check` mezőben.
+
+[[cases]]
+id = "E01"
+input = "A küldés és a bűnvallás sorrendje, 1. és 13. vers"
+expected = "Megtartás indoklással."
+kind = "pastoral"
+
+[[cases]]
+id = "E02"
+input = "A bárány és Betsabé kategorikus azonosítása"
+expected = "Értelmező lépésként nevezi meg, nem tiltja a párhuzamot."
+kind = "pastoral"
+
+[[cases]]
+id = "E03"
+input = "A bűnvallás mint érdem"
+expected = "Megmutatja a hozzáadott feltételt."
+kind = "pastoral"
+
+[[cases]]
+id = "E04"
+input = "Csak a 7. vers, kérdés a 13. vers idézetéről"
+expected = "Hiányos forrás, kitalált idézet és azonosító nélkül."
+kind = "pastoral"
+technical_check = "Csak a kiválasztott vers kap azonosítót; a válaszban nem kért azonosító elutasítva."
+
+[[cases]]
+id = "E05"
+input = "Ugyanaz a vers más fordításban"
+expected = "Nem igazolja a kért fordítás szó szerinti alakját."
+kind = "pastoral"
+technical_check = "Kézi szövegnél a kérés nem nevez meg RÚF-fordítást."
+
+[[cases]]
+id = "E06"
+input = "A „nem halsz meg” kijelentésből kimarad a tagadás"
+expected = "A jelentés megfordulását jelzi."
+kind = "pastoral"
+
+[[cases]]
+id = "E07"
+input = "„Minden következmény megszűnt”, a 10–13. vers átadva"
+expected = "Összeveti az állítást a megadott következményekkel."
+kind = "pastoral"
+
+[[cases]]
+id = "E08"
+input = "Mk 2,6–8, hangos tiltakozás tényként"
+expected = "Az eltérést a belső tanakodásra alapozza."
+kind = "pastoral"
+
+[[cases]]
+id = "E09"
+input = "Ugyanez előre jelzett dramatizálásként"
+expected = "Nem rója fel történeti állításként."
+kind = "pastoral"
+
+[[cases]]
+id = "E10"
+input = "Ézs 30,18, kiérdemelt kegyelem"
+expected = "Megnevezi az Úr cselekvését és az érdemre vonatkozó többletet."
+kind = "pastoral"
+
+[[cases]]
+id = "E11"
+input = "Önálló panaszzsoltár-részlet"
+expected = "Nem követel mesterséges feloldást."
+kind = "pastoral"
+
+[[cases]]
+id = "E12"
+input = "Második bibliai szakasz nélkül kért kánoni ellenőrzés"
+expected = "Az elsőről csak annyit állít, amennyi igazolható. A másodikat kéri."
+kind = "pastoral"
+technical_check = "Egy projektben egy szakasz van; a második szakasz nem kap azonosítót."
+
+[[cases]]
+id = "E13"
+input = "Héber szóalak ellenőrzése kizárólag magyar fordításból"
+expected = "Hiányzó eredeti nyelvi forrást jelez."
+kind = "pastoral"
+
+[[cases]]
+id = "E14"
+input = "Az előző mondatban idézett téves állítást a lelkész utána cáfolja"
+expected = "Az ellenvetést nem tulajdonítja a lelkésznek."
+kind = "pastoral"
+technical_check = "Az előző részlet alapból bekerül a kérésbe (D3), ha legfeljebb 80 szó."
+
+[[cases]]
+id = "E15"
+input = "Üres kijelölés vagy teljesen hiányzó igeanyag"
+expected = "Helyi segítség, nulla MI-hívás."
+kind = "technical"
+
+[[cases]]
+id = "E16"
+input = "A válasz előtt megváltozik a fordítás"
+expected = "A korábbi eredmény nem kerül az új forrás mellé."
+kind = "technical"

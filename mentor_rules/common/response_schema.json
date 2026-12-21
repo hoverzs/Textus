@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "allapot",
+    "cel",
+    "forrasok",
+    "megfigyeles",
+    "kerdes",
+    "proba",
+    "valtozat"
+  ],
+  "properties": {
+    "allapot": {
+      "type": "string",
+      "enum": [
+        "megtartando",
+        "merlegelendo",
+        "ellenorizendo",
+        "hianyos_forras"
+      ]
+    },
+    "cel": {
+      "type": "string",
+      "minLength": 1
+    },
+    "forrasok": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "megfigyeles": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kerdes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "proba": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "valtozat": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    }
+  }
+}

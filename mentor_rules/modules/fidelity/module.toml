@@ -1,0 +1,42 @@
+# Homiletikai mentor 06 · Teológiai és exegetikai hűség
+# Első művelet: „Hű maradtam az igéhez?” a Jelenetekben.
+
+id = "fidelity"
+version = "0.1.0"
+title = "Teológiai és exegetikai hűség"
+source_document = "Textus_Mentor_06_Teologiai_es_exegetikai_huseg.md · 0.1"
+
+# A kód fordítja konkrét modellre (D8 még nyitott).
+model_tier = "standard"
+
+# A négy látható szövegmező (megfigyeles, kerdes, proba, valtozat) együtt.
+visible_word_limit = 100
+# A kért szövegváltozat legfeljebb ennyi mondat.
+max_variant_sentences = 2
+# D7: a "hianyos_forras" kivételével legalább ennyi versazonosító kell.
+min_sources_unless_missing = 1
+
+# Az adatblokkok (elhangzó szöveg, szerzői adatok, bibliai szöveg) felső
+# határa karakterben. Túllépésnél helyi üzenet, nincs csendes csonkolás.
+max_context_chars = 9000
+max_output_tokens = 2048
+thinking_budget = 1024
+temperature = 0.2
+
+[[questions]]
+id = "scripture_fidelity"
+label = "Hű maradtam az igéhez?"
+help = "A kijelölt részletet a megadott igeszakasszal veti össze, egyetlen konkrét kifejezésen vagy kapcsolaton."
+views = ["scenes"]
+scope = "segment"
+bible = "required"
+intents = ["observation", "variant"]
+# A kódban rögzített fehérlista szűkítése. A "segment.origin" a D5 döntésig
+# szándékosan nincs a listában.
+fields = [
+  "segment.text",
+  "segment.neighbors",
+  "sermon.main_idea",
+  "unit.passage",
+  "bible.verses",
+]
