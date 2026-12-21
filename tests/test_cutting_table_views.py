@@ -249,3 +249,39 @@ def test_background_material_is_read_only_and_not_copied():
     assert "A példázat Dávidot" in md
     table_json = str(at.session_state[CUTTING_TABLE_KEY])
     assert "leleplez" not in table_json and "A példázat Dávidot" not in table_json
+
+
+def _app_with_image_segment() -> AppTest:
+    at = _app_with_copy()
+    unit_id = _copy(at)["units"][0]["id"]
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    scene_id = _add_scene(at, unit_id)
+    segment_id = segments_for_scene(_copy(at), scene_id)[0]["id"]
+    at.text_area(key=f"ct_seg_text_{segment_id}").input("Egy autós a tükörben.").run(timeout=60)
+    at.checkbox(key=f"ct_seg_is_image_{segment_id}").check().run(timeout=60)
+    return at
+
+
+def test_no_image_mode_resets_when_leaving_rehearsal():
+    at = _app_with_image_segment()
+    _view(at, "rehearsal")
+    at.toggle(key="ct_rehearsal_no_image").set_value(True).run(timeout=60)
+    assert "autós" not in _markdown(at)
+    _view(at, "arc")
+    _view(at, "rehearsal")
+    assert at.toggle(key="ct_rehearsal_no_image").value is False
+    assert "autós" in _markdown(at)
+
+
+def test_unsaved_rehearsal_draft_survives_view_switch_and_clears_after_save():
+    at = _app_with_image_segment()
+    _view(at, "rehearsal")
+    at.text_area(key="ct_rehearsal_own").input("A kép túl hosszú.").run(timeout=60)
+    _view(at, "scenes")
+    _view(at, "rehearsal")
+    assert at.text_area(key="ct_rehearsal_own").value == "A kép túl hosszú."
+    assert _copy(at)["rehearsals"] == []
+    at.button(key="ct_rehearsal_save").click().run(timeout=60)
+    assert _copy(at)["rehearsals"][0]["own_impression"] == "A kép túl hosszú."
+    assert at.text_area(key="ct_rehearsal_own").value == ""

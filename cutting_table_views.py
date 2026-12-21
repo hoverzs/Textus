@@ -77,6 +77,10 @@ VIEW_LABELS: dict[str, str] = {
 }
 
 UNIT_PICK_KEY = "ct_unit_pick"
+# A kép nélküli próba látogatásonként átmeneti: a nézet elhagyásakor a
+# felület alaphelyzetbe állítja (különben a kapcsoló kikapcsoltnak látszhatna,
+# miközben a szerver még elrejti a képeket).
+NO_IMAGE_KEY = "ct_rehearsal_no_image"
 MOTIF_PICK_KEY = "ct_grid_motif"
 
 # Segítő kérdések — egyszerre egy látszik, válasz nem kötelező.
@@ -854,9 +858,28 @@ def render_grid_view(copy: Mapping[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 
+# A próbajegyzet piszkozata nem widget-kulcsban él: a Streamlit a ki nem
+# rajzolt widget állapotát eldobja, így nézetváltáskor elveszne a még el nem
+# mentett szöveg. A widget minden kirajzoláskor innen töltődik.
+_REHEARSAL_DRAFTS: dict[str, str] = {
+    "ct_rehearsal_own": "_ct_rehearsal_draft_own",
+    "ct_rehearsal_heard": "_ct_rehearsal_draft_heard",
+}
+
+
+def _keep_rehearsal_draft(widget_key: str) -> None:
+    st.session_state[_REHEARSAL_DRAFTS[widget_key]] = st.session_state.get(widget_key, "")
+
+
+def _rehearsal_text(widget_key: str) -> str:
+    if widget_key in st.session_state:
+        return str(st.session_state.get(widget_key) or "")
+    return str(st.session_state.get(_REHEARSAL_DRAFTS[widget_key]) or "")
+
+
 def _save_rehearsal(copy_id: str, scope: str, scene_id: str) -> None:
-    own = st.session_state.get("ct_rehearsal_own", "")
-    heard = st.session_state.get("ct_rehearsal_heard", "")
+    own = _rehearsal_text("ct_rehearsal_own")
+    heard = _rehearsal_text("ct_rehearsal_heard")
     if not str(own).strip() and not str(heard).strip():
         st.session_state[NOTICE_KEY] = "Írj legalább egy benyomást vagy visszajelzést."
         return
@@ -870,8 +893,9 @@ def _save_rehearsal(copy_id: str, scope: str, scene_id: str) -> None:
         listener_feedback=heard,
     )
     if st.session_state.get(NOTICE_KEY) == before:
-        st.session_state["ct_rehearsal_own"] = ""
-        st.session_state["ct_rehearsal_heard"] = ""
+        for widget_key, draft_key in _REHEARSAL_DRAFTS.items():
+            st.session_state[widget_key] = ""
+            st.session_state[draft_key] = ""
         st.session_state["_ct_rehearsal_saved"] = True
 
 
@@ -917,7 +941,7 @@ def render_rehearsal_view(copy: Mapping[str, Any]) -> None:
     )
     hide = st.toggle(
         "Próba kép nélkül",
-        key="ct_rehearsal_no_image",
+        key=NO_IMAGE_KEY,
         disabled=not has_images,
         help="Csak a „Képi mondat” jelölésű részleteket rejti el, átmenetileg. A munkapéldány nem változik.",
     )
@@ -936,12 +960,14 @@ def render_rehearsal_view(copy: Mapping[str, Any]) -> None:
     st.markdown("**A próba után**")
     if st.session_state.pop("_ct_rehearsal_saved", False):
         st.success("A próbajegyzet elmentve.")
-    for key in ("ct_rehearsal_own", "ct_rehearsal_heard"):
-        st.session_state.setdefault(key, "")
+    for widget_key, draft_key in _REHEARSAL_DRAFTS.items():
+        _seed(widget_key, st.session_state.get(draft_key, ""))
     with st.container(border=True, key="ct_rehearsal_notes"):
         st.text_area(
             "Saját benyomásom",
             key="ct_rehearsal_own",
+            on_change=_keep_rehearsal_draft,
+            args=("ct_rehearsal_own",),
             height=80,
             max_chars=MAX_NOTE_CHARS,
             placeholder="Hol akadtál meg? Mi szólt erősebben, mint vártad?",
@@ -949,6 +975,8 @@ def render_rehearsal_view(copy: Mapping[str, Any]) -> None:
         st.text_area(
             "Amit a hallgató visszamondott",
             key="ct_rehearsal_heard",
+            on_change=_keep_rehearsal_draft,
+            args=("ct_rehearsal_heard",),
             height=80,
             max_chars=MAX_NOTE_CHARS,
             placeholder="A hallgató saját szavaival — ha volt próbahallgatód.",
@@ -997,6 +1025,7 @@ VIEW_RENDERERS: dict[str, Callable[[Mapping[str, Any]], None]] = {
 __all__ = [
     "HELPER_QUESTIONS",
     "NOTICE_KEY",
+    "NO_IMAGE_KEY",
     "VIEW_KEY",
     "VIEW_LABELS",
     "VIEW_RENDERERS",

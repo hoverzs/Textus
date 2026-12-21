@@ -39,10 +39,12 @@ from cutting_table_source import (
 )
 from cutting_table_style import CUTTING_TABLE_CSS, storyboard_html
 from cutting_table_views import (
+    NO_IMAGE_KEY,
     NOTICE_KEY,
     VIEW_KEY,
     VIEW_LABELS,
     VIEW_RENDERERS,
+    VIEW_REHEARSAL,
     VIEW_SCENES,
     selected_unit_id,
 )
@@ -412,6 +414,8 @@ def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOv
             unsafe_allow_html=True,
         )
         view = _render_view_switch(copy)
+        if view != VIEW_REHEARSAL:
+            st.session_state.pop(NO_IMAGE_KEY, None)
         with st.container(key=f"ct_view_{view}"):
             VIEW_RENDERERS[view](copy)
     _render_new_copy_panel(table, overview)
