@@ -1,7 +1,8 @@
 """Vágóasztal — opcionális főfül az Igehirdetési műhely és az Íróasztal között.
 
 1. fejlesztési egység: mellékhatásmentes belépés, menthető munkapéldány és
-változásjelzés. A fül megnyitása semmit nem ír a projektbe, nem fogad el
+változásjelzés. 2. egység: a munkapéldány négy nézete (Jelenetek,
+Történetív, Képrács, Halláspróba) a `cutting_table_views` modulban. A fül megnyitása semmit nem ír a projektbe, nem fogad el
 javaslatot és nem indít MI-hívást; a shell ezért `generate_fn`-t sem kap.
 Tartós írás csak a felhasználó gombnyomására történik (munkapéldány
 készítése, aktív munkapéldány váltása).
@@ -26,6 +27,7 @@ from cutting_table_data import (
     create_working_copy,
     normalize_cutting_table,
     set_active_working_copy,
+    storage_usage,
 )
 from cutting_table_source import (
     OUTLINE_MODEL_LABELS,
@@ -34,6 +36,15 @@ from cutting_table_source import (
     SourceOverview,
     build_source_overview,
     compare_copy_with_source,
+)
+from cutting_table_style import CUTTING_TABLE_CSS, storyboard_html
+from cutting_table_views import (
+    NOTICE_KEY,
+    VIEW_KEY,
+    VIEW_LABELS,
+    VIEW_RENDERERS,
+    VIEW_SCENES,
+    selected_unit_id,
 )
 from sermon_workshop_data import SERMON_WORKSHOP_KEY
 from ui_components import (
@@ -341,8 +352,48 @@ def _render_new_copy_panel(table: dict[str, Any], overview: SourceOverview) -> N
             _create_copy(overview, layer)
 
 
+def _render_storage_status(table: dict[str, Any], copy: dict[str, Any]) -> None:
+    """Látható jelzés, mielőtt egy mentési korlát betelne (nincs csendes vágás)."""
+    near = [
+        row for row in storage_usage(table, copy) if row["limit"] and row["used"] >= 0.8 * row["limit"]
+    ]
+    if not near:
+        return
+    parts = []
+    for row in near:
+        if row["key"] == "bytes":
+            parts.append(f"tárhely {round(row['used'] / 1000)} / {round(row['limit'] / 1000)} kB")
+        else:
+            parts.append(f"{row['label']} {row['used']} / {row['limit']}")
+    render_info_panel(
+        title="Közelítesz a munkapéldány mentési korlátjához",
+        body=(
+            "; ".join(parts)
+            + ". A korlát elérésekor új elem nem vehető fel, a meglévők megmaradnak. "
+            "Régi, már nem használt munkapéldányt vagy elemet törölve helyet szabadíthatsz fel."
+        ),
+        tone="warning",
+    )
+
+
+def _render_view_switch(copy: dict[str, Any]) -> str:
+    # Az aktív nézet újbóli érintése ne hagyja üresen a választót.
+    if st.session_state.get(VIEW_KEY) not in VIEW_LABELS:
+        last = st.session_state.get("_ct_view_last")
+        st.session_state[VIEW_KEY] = last if last in VIEW_LABELS else VIEW_SCENES
+    st.session_state["_ct_view_last"] = st.session_state[VIEW_KEY]
+    chosen = st.segmented_control(
+        "Nézet",
+        list(VIEW_LABELS),
+        format_func=VIEW_LABELS.get,
+        key=VIEW_KEY,
+        selection_mode="single",
+        label_visibility="collapsed",
+    )
+    return chosen if chosen in VIEW_LABELS else VIEW_SCENES
+
+
 def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOverview) -> None:
-    source = copy["source"]
     render_work_section(
         title="Munkapéldány",
         body=f"Készült: {_copy_label(copy)}",
@@ -351,19 +402,18 @@ def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOv
     with work_surface("cutting_table_copy"):
         _render_copy_selector(table, copy)
         _render_source_status(copy, overview)
-        originals = {u["source_key"]: u for u in source["units"]}
-        units = []
-        for unit in copy["units"]:
-            original = originals.get(unit["source_key"], {})
-            units.append(
-                (
-                    unit["working_title"],
-                    str(original.get("text") or ""),
-                    str(original.get("title") or ""),
-                )
-            )
-        st.markdown("**A vázlatpontok sora**")
-        _render_units(units)
+        _render_storage_status(table, copy)
+        notice = st.session_state.pop(NOTICE_KEY, None)
+        if notice:
+            st.warning(notice)
+        # A beszéd egésze egy pillantásra — mind a négy nézet fölött.
+        st.markdown(
+            storyboard_html(copy, active_unit_id=selected_unit_id(copy)),
+            unsafe_allow_html=True,
+        )
+        view = _render_view_switch(copy)
+        with st.container(key=f"ct_view_{view}"):
+            VIEW_RENDERERS[view](copy)
     _render_new_copy_panel(table, overview)
 
 
@@ -379,6 +429,7 @@ def render_cutting_table_shell() -> None:
     fül megnyitása a projekt tartalmi ujjlenyomatát nem változtatja meg.
     """
     _apply_cutting_table_resync_if_needed()
+    st.markdown(CUTTING_TABLE_CSS, unsafe_allow_html=True)
     render_page_intro(
         title=CUTTING_TABLE_LABEL,
         body=CUTTING_TABLE_INTRO,

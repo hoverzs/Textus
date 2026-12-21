@@ -8,7 +8,9 @@ Opcionális főfül a sorrendben: Textusműhely → Igehirdetési műhely → **
 |---|---|
 | `cutting_table_data.py` | Tartós adatmodell (Streamlit nélkül): normalizálás, munkapéldány készítése, aktív példány |
 | `cutting_table_source.py` | A forrásvázlat csak olvasó pillanatképe, forráslenyomat, változásjelzés |
-| `cutting_table_ui.py` | A fül felülete (`render_cutting_table_shell`), projektváltáskori resync |
+| `cutting_table_ui.py` | A fül felülete (`render_cutting_table_shell`), projektváltáskori resync, nézetválasztó, korlátfigyelmeztetés |
+| `cutting_table_views.py` | A négy nézet: Jelenetek, Történetív, Képrács, Halláspróba |
+| `cutting_table_style.py` | Stílus (a `--tx-*` tokenekkel) és a csak olvasó HTML-részek: áttekintő sáv, ív, idővonal, rács, olvasónézet |
 
 Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új munka”), `workspace_data.py` (projektmentés, JSON-export, ujjlenyomat) és `workshop_nav_ui.py` (2 × 2 mobilrács négy nézetnél).
 
@@ -26,8 +28,21 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 ## Fázisok
 
 1. **Elkészült:** új fül, belépés, menthető munkapéldány, változásjelzés.
-2. Jelenetek, szövegrészek, jelölések (Fordulat/Örömhír), eredetjelölések, Segítő kérdések, Történetív, Képrács és Halláspróba. A Halláspróba egyelőre tiszta olvasónézet. A sémában már szerepelnek: `scenes`, `segments`, `motifs`, `occurrences`, `rehearsals`.
+2. **Elkészült:** szerkesztőfelület négy nézettel (lásd lent).
 3. Tiszta előnézet és védett átadás az Íróasztalra (`apply_developed_outline_handoff` nélkül).
+
+## A 2. fázis szerkesztőfelülete
+
+- **Egy adat, három nézet.** A Jelenetek, a Történetív és a Képrács ugyanazokat a rekordokat olvassa és írja (`scenes`, `segments`, `motifs`, `occurrences`). Egy motívum-előfordulás például a jelenetkártyán és a rácsban is szerkeszthető, és mindkét helyen ugyanazt a rekordot módosítja.
+- **Áttekintő sáv.** Mind a négy nézet fölött a teljes beszéd látszik: vázlatpontok, jelenetpöttyök (kép, kitöltött, üres) és a Fordulat/Örömhír jelzés.
+- **Jelenetkártya.** Az alapnézet egyszerű: munkacím, „Így mondanám el” mezők, új részlet, Fel/Le. Minden más a „Kérdések, jelölések és jegyzetek” lenyílóban van: egyszerre egy segítő kérdés („Másik kérdés”), nézőpont, érzékelhető részlet, jegyzet, részletenként képi mondat, Fordulat, Örömhír, eredet, forráshely, saját megjegyzés, valamint a jelenet motívumai és a törlés.
+- **Háttéranyag.** Helyben, csak olvashatóan jelenik meg a vázlatpont kidolgozott támaszaiból (`source_key` alapján), a textus fő gondolatából, a jóváhagyott felismerésekből, az Íróasztal-kivonatokból és a vázlatkosárból. A munkapéldányba semmi nem másolódik át.
+- **Történetív.** A szószám szerint arányos sáv mutatja a Fordulat és az Örömhír helyét. Alatta függőleges idővonal fut a jelenetekkel és a megjelölt mondatokkal. A jelölések a lenyílóban állíthatók; ugyanaz a részlet lehet mindkettő.
+- **Képrács.** A sorok a motívumok, az oszlopok a vázlatpontok. A jelzések: első, visszatér (kihagyás után), új jelentés (eltér az előzőtől). Mobilon a táblázat helyett motívumonként függőleges út jelenik meg. Alatta a kiválasztott motívum útja pontonként szerkeszthető.
+- **Halláspróba.** Tiszta, serif olvasónézet munkacímek és belső jegyzetek nélkül, az egész beszédre vagy egy jelenetre. A „Próba kép nélkül” kapcsoló átmenetileg elrejti a képi mondatokat, az adatot nem módosítja. A saját benyomás és a hallgatói visszajelzés külön mezőben menthető.
+- **Nincs kényszer.** Minden mező és jelölés elhagyható. A kép nélküli, érvelő beszéd is teljes, és nincs kötelező kitöltési sorrend.
+- **Mentési mód.** Minden mező `on_change`-re azonnal a tartós adatba ír, és minden kirajzoláskor onnan töltődik, így nézet- vagy fülváltáskor sem vész el szöveg. A tartalommal bíró elem törlése kétlépcsős megerősítést kér.
+- **Korlátok, csendes vágás nélkül.** A szöveghossz legfeljebb 200 karakter (cím), 4000 karakter (részlet) vagy 2000 karakter (jegyzet) lehet: a mezők `max_chars`-szal jelzik, a műveletek pedig a hosszabb bemenetet elutasítják (`CuttingTableLimitError`). A darabszám-korlátoknál a „hozzáadás” gomb letiltva, magyarázattal jelenik meg. 80% fölött figyelmeztetés jelenik meg; a munkapéldány tárhelyének ajánlott felső határa 600 kB. A korlátig töltött munkapéldány a projektmentés szűrőjén változatlanul megy át, ezt teszt ellenőrzi.
 
 ## Későbbi MI-mentorálás (most nincs beépítve)
 

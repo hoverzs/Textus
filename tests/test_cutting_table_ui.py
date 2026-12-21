@@ -159,7 +159,7 @@ def test_single_layer_needs_no_choice_and_copy_keeps_source_intact():
     assert [u["working_title"] for u in working["units"]] == ["Belépés", "Megérkezés"]
     assert working["source"]["layer"] == "points"
     assert at.session_state[SERMON_WORKSHOP_KEY] == source_before
-    assert "A vázlatpontok sora" in _texts(at)
+    assert "A beszéd vázlatpontjai" in _texts(at)  # áttekintő sáv a nézetek fölött
 
 
 def test_two_layers_default_to_developed_and_allow_points():

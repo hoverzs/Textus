@@ -158,9 +158,14 @@ def _unit_fields(item: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _scene_fields(item: Mapping[str, Any]) -> dict[str, Any]:
+    # A nézőpont, az érzékelhető részlet és a jegyzet opcionális, belső
+    # munkajegyzet — sosem kerül az elmondásra szánt szövegbe.
     return {
         "unit_id": _as_str(item.get("unit_id")),
         "title": _as_str(item.get("title")),
+        "perspective": _as_str(item.get("perspective")),
+        "sensory_detail": _as_str(item.get("sensory_detail")),
+        "note": _as_str(item.get("note")),
     }
 
 
@@ -348,6 +353,444 @@ def set_active_working_copy(session_state: MutableMapping[str, Any], copy_id: st
     table["active_copy_id"] = copy_id
 
 
+# ---------------------------------------------------------------------------
+# Szerkesztés (2. fázis) — minden művelet egy munkapéldányon belül
+# ---------------------------------------------------------------------------
+
+# Szöveghossz-korlátok: jóval a mentési szűrő 100 000 karakteres vágása
+# alatt. A felület `max_chars`-szal előre jelzi őket; a műveletek a korlát
+# fölötti bemenetet elutasítják, sosem vágják le csendben.
+MAX_TITLE_CHARS = 200
+MAX_SEGMENT_CHARS = 4000
+MAX_NOTE_CHARS = 2000
+
+# A tartós Vágóasztal-adat ajánlott felső mérete (bájt, JSON). A projekt
+# munkamenet-fájlja 2 MB-ig tölthető vissza; e fölött figyelmeztetünk.
+SOFT_MAX_TABLE_BYTES = 600_000
+
+_SCENE_TEXT_FIELDS: dict[str, int] = {
+    "title": MAX_TITLE_CHARS,
+    "perspective": MAX_NOTE_CHARS,
+    "sensory_detail": MAX_NOTE_CHARS,
+    "note": MAX_NOTE_CHARS,
+}
+_SEGMENT_TEXT_FIELDS: dict[str, int] = {
+    "text": MAX_SEGMENT_CHARS,
+    "source_note": MAX_NOTE_CHARS,
+    "private_note": MAX_NOTE_CHARS,
+}
+_SEGMENT_BOOL_FIELDS: tuple[str, ...] = ("include", "is_image", "turn", "gospel")
+_OCCURRENCE_TEXT_FIELDS: dict[str, int] = {
+    "appearance": MAX_NOTE_CHARS,
+    "meaning": MAX_NOTE_CHARS,
+}
+
+
+class CuttingTableLimitError(ValueError):
+    """Mentési korlát elérése — a felület ezt az üzenetet mutatja meg."""
+
+
+def _new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def _working_copy(session_state: MutableMapping[str, Any], copy_id: str) -> dict[str, Any]:
+    table = ensure_cutting_table_state(session_state)
+    copy = next((c for c in table["copies"] if c["id"] == copy_id), None)
+    if copy is None:
+        raise ValueError("Ismeretlen munkapéldány")
+    return copy
+
+
+def _find(items: list[dict[str, Any]], item_id: str, what: str) -> dict[str, Any]:
+    item = next((i for i in items if i["id"] == item_id), None)
+    if item is None:
+        raise ValueError(f"Ismeretlen {what}")
+    return item
+
+
+def _checked_text(value: Any, limit: int, label: str) -> str:
+    text = _as_str(value)
+    if len(text) > limit:
+        raise CuttingTableLimitError(
+            f"{label}: legfeljebb {limit} karakter menthető ({len(text)} karakter)."
+        )
+    return text
+
+
+def _ensure_room(items: list[Any], limit: int, label: str) -> None:
+    if len(items) >= limit:
+        raise CuttingTableLimitError(
+            f"Elérted a(z) {label} felső korlátját ({limit}). Újat csak egy "
+            "meglévő törlése után vehetsz fel — így semmi nem vész el mentéskor."
+        )
+
+
+def _move_within(items: list[dict[str, Any]], item_id: str, offset: int, group_field: str | None) -> bool:
+    """Egy elem cseréje a csoportján belüli előző / következő elemmel."""
+    if offset not in (-1, 1):
+        raise ValueError("Egy hellyel mozgatható")
+    index = next((i for i, item in enumerate(items) if item["id"] == item_id), None)
+    if index is None:
+        raise ValueError("Ismeretlen elem")
+    group = items[index].get(group_field) if group_field else None
+    step = range(index + offset, len(items) if offset > 0 else -1, offset)
+    for target in step:
+        if group_field is None or items[target].get(group_field) == group:
+            items[index], items[target] = items[target], items[index]
+            return True
+    return False
+
+
+# --- vázlatpontok (munkaegységek) -------------------------------------------
+
+
+def rename_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, title: str) -> None:
+    unit = _find(_working_copy(session_state, copy_id)["units"], unit_id, "vázlatpont")
+    unit["working_title"] = _checked_text(title, MAX_TITLE_CHARS, "Munkacím")
+
+
+def move_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, offset: int) -> bool:
+    return _move_within(_working_copy(session_state, copy_id)["units"], unit_id, offset, None)
+
+
+# --- jelenetek -----------------------------------------------------------------
+
+
+def add_scene(
+    session_state: MutableMapping[str, Any],
+    copy_id: str,
+    unit_id: str,
+    *,
+    title: str = "",
+    id_factory: Callable[[], str] | None = None,
+) -> str:
+    """Új jelenet a vázlatpont alá, egy üres „Így mondanám el” részlettel."""
+    new_id = id_factory or _new_id
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["units"], unit_id, "vázlatpont")
+    _ensure_room(copy["scenes"], MAX_SCENES, "jelenetek")
+    _ensure_room(copy["segments"], MAX_SEGMENTS, "szövegrészek")
+    scene = {
+        "id": new_id(),
+        "unit_id": unit_id,
+        "title": _checked_text(title, MAX_TITLE_CHARS, "Jelenetcím"),
+        "perspective": "",
+        "sensory_detail": "",
+        "note": "",
+    }
+    # A vázlatpont utolsó jelenete után kerül, a teljes sorrendben is.
+    insert_at = len(copy["scenes"])
+    for index, existing in enumerate(copy["scenes"]):
+        if existing["unit_id"] == unit_id:
+            insert_at = index + 1
+    copy["scenes"].insert(insert_at, scene)
+    copy["segments"].append(_empty_segment(new_id(), scene["id"]))
+    return scene["id"]
+
+
+def update_scene(session_state: MutableMapping[str, Any], copy_id: str, scene_id: str, **fields: Any) -> None:
+    scene = _find(_working_copy(session_state, copy_id)["scenes"], scene_id, "jelenet")
+    for name, value in fields.items():
+        if name not in _SCENE_TEXT_FIELDS:
+            raise ValueError(f"Nem szerkeszthető mező: {name}")
+        scene[name] = _checked_text(value, _SCENE_TEXT_FIELDS[name], "Jelenet")
+
+
+def move_scene(session_state: MutableMapping[str, Any], copy_id: str, scene_id: str, offset: int) -> bool:
+    return _move_within(_working_copy(session_state, copy_id)["scenes"], scene_id, offset, "unit_id")
+
+
+def delete_scene(session_state: MutableMapping[str, Any], copy_id: str, scene_id: str) -> None:
+    """Jelenet törlése a szövegrészeivel együtt.
+
+    A motívum-előfordulások megmaradnak, a vázlatponthoz kötve (a rácsban
+    írt jegyzet ne tűnjön el egy jelenet törlésével).
+    """
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["scenes"], scene_id, "jelenet")
+    copy["scenes"][:] = [s for s in copy["scenes"] if s["id"] != scene_id]
+    copy["segments"][:] = [g for g in copy["segments"] if g["scene_id"] != scene_id]
+    for occurrence in copy["occurrences"]:
+        if occurrence["scene_id"] == scene_id:
+            occurrence["scene_id"] = ""
+
+
+# --- szövegrészek -------------------------------------------------------------
+
+
+def _empty_segment(segment_id: str, scene_id: str) -> dict[str, Any]:
+    return {
+        "id": segment_id,
+        "scene_id": scene_id,
+        "text": "",
+        "include": True,
+        "is_image": False,
+        "origin": "",
+        "source_note": "",
+        "private_note": "",
+        "turn": False,
+        "gospel": False,
+    }
+
+
+def add_segment(
+    session_state: MutableMapping[str, Any],
+    copy_id: str,
+    scene_id: str,
+    *,
+    text: str = "",
+    id_factory: Callable[[], str] | None = None,
+) -> str:
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["scenes"], scene_id, "jelenet")
+    _ensure_room(copy["segments"], MAX_SEGMENTS, "szövegrészek")
+    segment = _empty_segment((id_factory or _new_id)(), scene_id)
+    segment["text"] = _checked_text(text, MAX_SEGMENT_CHARS, "Szövegrész")
+    insert_at = len(copy["segments"])
+    for index, existing in enumerate(copy["segments"]):
+        if existing["scene_id"] == scene_id:
+            insert_at = index + 1
+    copy["segments"].insert(insert_at, segment)
+    return segment["id"]
+
+
+def update_segment(session_state: MutableMapping[str, Any], copy_id: str, segment_id: str, **fields: Any) -> None:
+    segment = _find(_working_copy(session_state, copy_id)["segments"], segment_id, "szövegrész")
+    for name, value in fields.items():
+        if name in _SEGMENT_TEXT_FIELDS:
+            segment[name] = _checked_text(value, _SEGMENT_TEXT_FIELDS[name], "Szövegrész")
+        elif name in _SEGMENT_BOOL_FIELDS:
+            segment[name] = bool(value)
+        elif name == "origin":
+            origin = _as_str(value)
+            if origin and origin not in SEGMENT_ORIGINS:
+                raise ValueError("Ismeretlen eredetjelölés")
+            segment["origin"] = origin
+        else:
+            raise ValueError(f"Nem szerkeszthető mező: {name}")
+
+
+def move_segment(session_state: MutableMapping[str, Any], copy_id: str, segment_id: str, offset: int) -> bool:
+    return _move_within(_working_copy(session_state, copy_id)["segments"], segment_id, offset, "scene_id")
+
+
+def delete_segment(session_state: MutableMapping[str, Any], copy_id: str, segment_id: str) -> None:
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["segments"], segment_id, "szövegrész")
+    copy["segments"][:] = [g for g in copy["segments"] if g["id"] != segment_id]
+
+
+# --- motívumok és előfordulások --------------------------------------------
+
+
+def add_motif(
+    session_state: MutableMapping[str, Any],
+    copy_id: str,
+    name: str,
+    *,
+    id_factory: Callable[[], str] | None = None,
+) -> str:
+    copy = _working_copy(session_state, copy_id)
+    clean = _checked_text(name, MAX_TITLE_CHARS, "Motívum neve").strip()
+    if not clean:
+        raise ValueError("A motívumnak nevet kell adni")
+    _ensure_room(copy["motifs"], MAX_MOTIFS, "motívumok")
+    motif = {"id": (id_factory or _new_id)(), "name": clean}
+    copy["motifs"].append(motif)
+    return motif["id"]
+
+
+def rename_motif(session_state: MutableMapping[str, Any], copy_id: str, motif_id: str, name: str) -> None:
+    motif = _find(_working_copy(session_state, copy_id)["motifs"], motif_id, "motívum")
+    clean = _checked_text(name, MAX_TITLE_CHARS, "Motívum neve").strip()
+    if clean:
+        motif["name"] = clean
+
+
+def delete_motif(session_state: MutableMapping[str, Any], copy_id: str, motif_id: str) -> None:
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["motifs"], motif_id, "motívum")
+    copy["motifs"][:] = [m for m in copy["motifs"] if m["id"] != motif_id]
+    copy["occurrences"][:] = [o for o in copy["occurrences"] if o["motif_id"] != motif_id]
+
+
+def add_occurrence(
+    session_state: MutableMapping[str, Any],
+    copy_id: str,
+    motif_id: str,
+    unit_id: str,
+    *,
+    scene_id: str = "",
+    id_factory: Callable[[], str] | None = None,
+) -> str:
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["motifs"], motif_id, "motívum")
+    _find(copy["units"], unit_id, "vázlatpont")
+    if scene_id:
+        scene = _find(copy["scenes"], scene_id, "jelenet")
+        if scene["unit_id"] != unit_id:
+            raise ValueError("A jelenet másik vázlatponthoz tartozik")
+    _ensure_room(copy["occurrences"], MAX_OCCURRENCES, "motívum-előfordulások")
+    occurrence = {
+        "id": (id_factory or _new_id)(),
+        "motif_id": motif_id,
+        "unit_id": unit_id,
+        "scene_id": scene_id,
+        "appearance": "",
+        "meaning": "",
+    }
+    copy["occurrences"].append(occurrence)
+    return occurrence["id"]
+
+
+def update_occurrence(
+    session_state: MutableMapping[str, Any], copy_id: str, occurrence_id: str, **fields: Any
+) -> None:
+    copy = _working_copy(session_state, copy_id)
+    occurrence = _find(copy["occurrences"], occurrence_id, "előfordulás")
+    for name, value in fields.items():
+        if name in _OCCURRENCE_TEXT_FIELDS:
+            occurrence[name] = _checked_text(value, _OCCURRENCE_TEXT_FIELDS[name], "Motívumjegyzet")
+        elif name == "scene_id":
+            scene_id = _as_str(value)
+            if scene_id:
+                scene = _find(copy["scenes"], scene_id, "jelenet")
+                if scene["unit_id"] != occurrence["unit_id"]:
+                    raise ValueError("A jelenet másik vázlatponthoz tartozik")
+            occurrence["scene_id"] = scene_id
+        else:
+            raise ValueError(f"Nem szerkeszthető mező: {name}")
+
+
+def delete_occurrence(session_state: MutableMapping[str, Any], copy_id: str, occurrence_id: str) -> None:
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["occurrences"], occurrence_id, "előfordulás")
+    copy["occurrences"][:] = [o for o in copy["occurrences"] if o["id"] != occurrence_id]
+
+
+# --- halláspróba ----------------------------------------------------------------
+
+
+def add_rehearsal(
+    session_state: MutableMapping[str, Any],
+    copy_id: str,
+    *,
+    scope: str,
+    scene_id: str = "",
+    own_impression: str = "",
+    listener_feedback: str = "",
+    now: datetime | None = None,
+    id_factory: Callable[[], str] | None = None,
+) -> str:
+    copy = _working_copy(session_state, copy_id)
+    if scope not in REHEARSAL_SCOPES:
+        raise ValueError("Ismeretlen próbatípus")
+    own = _checked_text(own_impression, MAX_NOTE_CHARS, "Saját benyomás").strip()
+    heard = _checked_text(listener_feedback, MAX_NOTE_CHARS, "Hallgatói visszajelzés").strip()
+    if not own and not heard:
+        raise ValueError("Üres próbajegyzet nem menthető")
+    _ensure_room(copy["rehearsals"], MAX_REHEARSALS, "próbajegyzetek")
+    rehearsal = {
+        "id": (id_factory or _new_id)(),
+        "created_at": (now or datetime.now()).isoformat(timespec="seconds"),
+        "scope": scope,
+        "scene_id": scene_id if scope == "scene" else "",
+        "own_impression": own,
+        "listener_feedback": heard,
+    }
+    copy["rehearsals"].append(rehearsal)
+    return rehearsal["id"]
+
+
+def delete_rehearsal(session_state: MutableMapping[str, Any], copy_id: str, rehearsal_id: str) -> None:
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["rehearsals"], rehearsal_id, "próbajegyzet")
+    copy["rehearsals"][:] = [r for r in copy["rehearsals"] if r["id"] != rehearsal_id]
+
+
+# ---------------------------------------------------------------------------
+# Olvasó segédek — a három nézet ugyanebből az adatból dolgozik
+# ---------------------------------------------------------------------------
+
+
+def scenes_for_unit(copy: Mapping[str, Any], unit_id: str) -> list[dict[str, Any]]:
+    return [s for s in copy.get("scenes", []) if s.get("unit_id") == unit_id]
+
+
+def segments_for_scene(copy: Mapping[str, Any], scene_id: str) -> list[dict[str, Any]]:
+    return [g for g in copy.get("segments", []) if g.get("scene_id") == scene_id]
+
+
+def ordered_segments(copy: Mapping[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any], dict[str, Any]]]:
+    """(vázlatpont, jelenet, szövegrész) hármasok a beszéd sorrendjében."""
+    out = []
+    for unit in copy.get("units", []):
+        for scene in scenes_for_unit(copy, unit["id"]):
+            for segment in segments_for_scene(copy, scene["id"]):
+                out.append((unit, scene, segment))
+    return out
+
+
+def word_count(text: str) -> int:
+    return len(_as_str(text).split())
+
+
+def motif_track(copy: Mapping[str, Any], motif_id: str) -> list[dict[str, Any]]:
+    """Egy motívum útja a vázlatpontokon át.
+
+    Vázlatpontonként: az előfordulások (jelenetsorrendben) és a jelzések —
+    ``first`` (első megjelenés), ``return`` (kihagyás után visszatér),
+    ``shift`` (a megértett jelentés eltér az előzőtől).
+    """
+    scene_order = {s["id"]: i for i, s in enumerate(copy.get("scenes", []))}
+    track: list[dict[str, Any]] = []
+    seen_any = False
+    previous_unit_had = False
+    last_meaning = ""
+    for unit in copy.get("units", []):
+        occurrences = [
+            o for o in copy.get("occurrences", [])
+            if o.get("motif_id") == motif_id and o.get("unit_id") == unit["id"]
+        ]
+        occurrences.sort(key=lambda o: (bool(o.get("scene_id")), scene_order.get(o.get("scene_id"), -1)))
+        marks: list[str] = []
+        if occurrences:
+            if not seen_any:
+                marks.append("first")
+            elif not previous_unit_had:
+                marks.append("return")
+            for occurrence in occurrences:
+                meaning = _as_str(occurrence.get("meaning")).strip()
+                if meaning:
+                    if last_meaning and meaning != last_meaning and "shift" not in marks:
+                        marks.append("shift")
+                    last_meaning = meaning
+            seen_any = True
+        track.append({"unit": unit, "occurrences": occurrences, "marks": marks})
+        previous_unit_had = bool(occurrences)
+    return track
+
+
+def storage_usage(table: Mapping[str, Any], copy: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """Mennyire közelít a munkapéldány a mentési korlátokhoz."""
+    import json
+
+    rows: list[dict[str, Any]] = []
+    if copy is not None:
+        for key, label, limit in (
+            ("scenes", "jelenet", MAX_SCENES),
+            ("segments", "szövegrész", MAX_SEGMENTS),
+            ("motifs", "motívum", MAX_MOTIFS),
+            ("occurrences", "motívum-előfordulás", MAX_OCCURRENCES),
+            ("rehearsals", "próbajegyzet", MAX_REHEARSALS),
+        ):
+            rows.append({"key": key, "label": label, "used": len(copy.get(key, [])), "limit": limit})
+    size = len(json.dumps(table, ensure_ascii=False).encode("utf-8"))
+    rows.append({"key": "bytes", "label": "tárhely", "used": size, "limit": SOFT_MAX_TABLE_BYTES})
+    return rows
+
+
 __all__ = [
     "CUTTING_TABLE_KEY",
     "CUTTING_TABLE_SCHEMA_VERSION",
@@ -368,4 +811,38 @@ __all__ = [
     "normalize_source_snapshot",
     "normalize_working_copy",
     "set_active_working_copy",
+    "CuttingTableLimitError",
+    "MAX_MOTIFS",
+    "MAX_NOTE_CHARS",
+    "MAX_OCCURRENCES",
+    "MAX_REHEARSALS",
+    "MAX_SCENES",
+    "MAX_SEGMENT_CHARS",
+    "MAX_SEGMENTS",
+    "MAX_TITLE_CHARS",
+    "SOFT_MAX_TABLE_BYTES",
+    "add_motif",
+    "add_occurrence",
+    "add_rehearsal",
+    "add_scene",
+    "add_segment",
+    "delete_motif",
+    "delete_occurrence",
+    "delete_rehearsal",
+    "delete_scene",
+    "delete_segment",
+    "motif_track",
+    "move_scene",
+    "move_segment",
+    "move_unit",
+    "ordered_segments",
+    "rename_motif",
+    "rename_unit",
+    "scenes_for_unit",
+    "segments_for_scene",
+    "storage_usage",
+    "update_occurrence",
+    "update_scene",
+    "update_segment",
+    "word_count",
 ]

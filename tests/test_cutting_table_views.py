@@ -1,0 +1,251 @@
+"""Vágóasztal — Jelenetek, Történetív, Képrács, Halláspróba nézet (2. fázis)."""
+
+from __future__ import annotations
+
+import copy as copy_module
+
+from streamlit.testing.v1 import AppTest
+
+from cutting_table_data import (
+    CUTTING_TABLE_KEY,
+    MAX_SCENES,
+    active_working_copy,
+    normalize_cutting_table,
+    scenes_for_unit,
+    segments_for_scene,
+)
+from sermon_workshop_data import SERMON_WORKSHOP_KEY, get_default_sermon_workshop
+from workspace_data import PROJECT_DATA_KEYS, project_content_fingerprint
+
+
+def _render() -> None:
+    from cutting_table_ui import render_cutting_table_shell
+
+    render_cutting_table_shell()
+
+
+def _sw() -> dict:
+    sw = get_default_sermon_workshop()
+    for key, text in {
+        "entry": "Mindenki jól látja mások vétkét.",
+        "starting_point": "Nátán egy szegény ember bárányáról mesél.",
+        "first_shift": "Dávid haragra gerjed és ítél.",
+        "reinterpretation": "Te vagy az az ember!",
+        "arrival": "Az Úr elvette a vétkedet.",
+    }.items():
+        sw["arc"][key]["text"] = text
+    return sw
+
+
+def _app_with_copy() -> AppTest:
+    at = AppTest.from_function(_render)
+    at.session_state["last_igehely"] = "2Sám 12,1-13"
+    at.session_state["passage_text"] = "Az Úr elküldte Nátánt Dávidhoz."
+    at.session_state["ui_mode"] = "cutting_table"
+    at.session_state[SERMON_WORKSHOP_KEY] = _sw()
+    at.run(timeout=60)
+    at.button(key="ct_create_copy").click().run(timeout=60)
+    assert not at.exception
+    return at
+
+
+def _copy(at: AppTest) -> dict:
+    return active_working_copy(normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY]))
+
+
+def _markdown(at: AppTest) -> str:
+    return "\n".join(str(m.value) for m in at.markdown)
+
+
+def _view(at: AppTest, view: str) -> AppTest:
+    at.session_state["ct_view"] = view
+    return at.run(timeout=60)
+
+
+def _add_scene(at: AppTest, unit_id: str) -> str:
+    before = {s["id"] for s in _copy(at)["scenes"]}
+    at.button(key=f"ct_scene_add_{unit_id}").click().run(timeout=60)
+    assert not at.exception
+    (new_id,) = {s["id"] for s in _copy(at)["scenes"]} - before
+    return new_id
+
+
+def _fingerprint(at: AppTest) -> str:
+    state = {k: copy_module.deepcopy(at.session_state[k]) for k in PROJECT_DATA_KEYS if k in at.session_state}
+    return project_content_fingerprint(state)
+
+
+def test_views_switch_without_writing_and_board_shows_whole_sermon():
+    at = _app_with_copy()
+    units = _copy(at)["units"]
+    assert len(units) == 5
+    md = _markdown(at)
+    assert md.count('class="ct-board-unit') == 5
+    fingerprint = _fingerprint(at)
+    for view in ("arc", "grid", "rehearsal", "scenes"):
+        _view(at, view)
+        assert not at.exception, view
+    assert _fingerprint(at) == fingerprint
+
+
+def test_scene_text_saved_on_change_and_survives_view_switch():
+    at = _app_with_copy()
+    unit_id = _copy(at)["units"][3]["id"]
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    scene_id = _add_scene(at, unit_id)
+    segment_id = segments_for_scene(_copy(at), scene_id)[0]["id"]
+    at.text_input(key=f"ct_scene_title_{scene_id}").input("Nátán megszólítása").run(timeout=60)
+    at.text_area(key=f"ct_seg_text_{segment_id}").input("Te vagy az az ember!").run(timeout=60)
+    assert segments_for_scene(_copy(at), scene_id)[0]["text"] == "Te vagy az az ember!"
+
+    _view(at, "arc")
+    assert "Nátán megszólítása" in _markdown(at)
+    _view(at, "scenes")
+    assert at.text_area(key=f"ct_seg_text_{segment_id}").value == "Te vagy az az ember!"
+
+
+def test_turn_mark_from_arc_view_shows_on_scene_card_and_both_marks_allowed():
+    at = _app_with_copy()
+    unit_id = _copy(at)["units"][3]["id"]
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    scene_id = _add_scene(at, unit_id)
+    segment_id = segments_for_scene(_copy(at), scene_id)[0]["id"]
+    at.text_area(key=f"ct_seg_text_{segment_id}").input("Te vagy az az ember!").run(timeout=60)
+
+    _view(at, "arc")
+    at.checkbox(key=f"ct_arc_turn_{segment_id}").check().run(timeout=60)
+    at.checkbox(key=f"ct_arc_gospel_{segment_id}").check().run(timeout=60)
+    segment = segments_for_scene(_copy(at), scene_id)[0]
+    assert segment["turn"] and segment["gospel"]
+    md = _markdown(at)
+    assert "ct-arc-pin turn" in md and "ct-arc-pin gospel" in md
+
+    _view(at, "scenes")
+    assert at.checkbox(key=f"ct_seg_turn_{segment_id}").value is True
+    assert any("Fordulat · Örömhír" in str(c.value) for c in at.caption)
+
+
+def test_motif_edited_on_scene_card_appears_in_grid_and_back():
+    at = _app_with_copy()
+    unit_id = _copy(at)["units"][1]["id"]
+
+    _view(at, "grid")
+    at.text_input(key="ct_new_motif_name").input("bárány")
+    next(b for b in at.button if b.label == "Felvétel").click().run(timeout=60)
+    assert not at.exception
+    motif_id = _copy(at)["motifs"][0]["id"]
+
+    _view(at, "scenes")
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    scene_id = _add_scene(at, unit_id)
+    at.button(key=f"ct_scene_motif_add_{scene_id}").click().run(timeout=60)
+    occurrence = _copy(at)["occurrences"][0]
+    assert occurrence["scene_id"] == scene_id and occurrence["motif_id"] == motif_id
+    at.text_area(key=f"ct_occ_meaning_{occurrence['id']}").input("egy kívülálló sérelme").run(timeout=60)
+
+    _view(at, "grid")
+    assert "egy kívülálló sérelme" in _markdown(at)
+    at.text_area(key=f"ct_occ_meaning_{occurrence['id']}").input("Dávid saját bűne").run(timeout=60)
+
+    _view(at, "scenes")
+    assert at.text_area(key=f"ct_occ_meaning_{occurrence['id']}").value == "Dávid saját bűne"
+
+
+def test_no_image_rehearsal_is_transient_and_notes_are_separate():
+    at = _app_with_copy()
+    unit_id = _copy(at)["units"][0]["id"]
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    scene_id = _add_scene(at, unit_id)
+    segment_id = segments_for_scene(_copy(at), scene_id)[0]["id"]
+    at.text_area(key=f"ct_seg_text_{segment_id}").input("Egy autós a tükörben.").run(timeout=60)
+    at.checkbox(key=f"ct_seg_is_image_{segment_id}").check().run(timeout=60)
+    at.button(key=f"ct_seg_add_{scene_id}").click().run(timeout=60)
+    second = segments_for_scene(_copy(at), scene_id)[1]["id"]
+    at.text_area(key=f"ct_seg_text_{second}").input("Dávid Uriás után is ítélkezik.").run(timeout=60)
+
+    _view(at, "rehearsal")
+    assert "autós" in _markdown(at)
+    before = copy_module.deepcopy(at.session_state[CUTTING_TABLE_KEY])
+    at.toggle(key="ct_rehearsal_no_image").set_value(True).run(timeout=60)
+    md = _markdown(at)
+    assert "autós" not in md and "Uriás után" in md
+    assert at.session_state[CUTTING_TABLE_KEY] == before
+
+    at.text_area(key="ct_rehearsal_heard").input("Az önámítás maradt meg.").run(timeout=60)
+    at.button(key="ct_rehearsal_save").click().run(timeout=60)
+    rehearsal = _copy(at)["rehearsals"][0]
+    assert rehearsal["listener_feedback"] == "Az önámítás maradt meg."
+    assert rehearsal["own_impression"] == ""
+    assert rehearsal["scope"] == "full"
+
+
+def test_nothing_is_required_empty_scene_and_empty_views_render():
+    at = _app_with_copy()
+    unit_id = _copy(at)["units"][0]["id"]
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    _add_scene(at, unit_id)
+    _view(at, "arc")
+    assert "még üres" in _markdown(at)
+    for view in ("grid", "rehearsal"):
+        _view(at, view)
+        assert not at.exception
+        assert not at.error
+
+
+def test_scene_cap_disables_add_with_explanation():
+    at = _app_with_copy()
+    table = at.session_state[CUTTING_TABLE_KEY]
+    copy = active_working_copy(table)
+    unit_id = copy["units"][0]["id"]
+    copy["scenes"].extend(
+        {"id": f"s{i}", "unit_id": unit_id, "title": "", "perspective": "", "sensory_detail": "", "note": ""}
+        for i in range(MAX_SCENES)
+    )
+    at.session_state[CUTTING_TABLE_KEY] = table
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    button = at.button(key=f"ct_scene_add_{unit_id}")
+    assert button.disabled
+    assert len(scenes_for_unit(_copy(at), unit_id)) == MAX_SCENES
+    assert any("mentési korlátjához" in str(m.value) for m in at.markdown)
+
+
+def test_deleting_scene_with_text_needs_confirmation():
+    at = _app_with_copy()
+    unit_id = _copy(at)["units"][0]["id"]
+    at.session_state["ct_unit_pick"] = unit_id
+    at.run(timeout=60)
+    scene_id = _add_scene(at, unit_id)
+    segment_id = segments_for_scene(_copy(at), scene_id)[0]["id"]
+    at.text_area(key=f"ct_seg_text_{segment_id}").input("Fontos mondat.").run(timeout=60)
+    at.button(key=f"ct_del_{scene_id}").click().run(timeout=60)
+    assert len(_copy(at)["scenes"]) == 1
+    at.button(key=f"ct_del_no_{scene_id}").click().run(timeout=60)
+    assert len(_copy(at)["scenes"]) == 1
+    at.button(key=f"ct_del_{scene_id}").click().run(timeout=60)
+    at.button(key=f"ct_del_yes_{scene_id}").click().run(timeout=60)
+    assert _copy(at)["scenes"] == []
+
+
+def test_background_material_is_read_only_and_not_copied():
+    at = AppTest.from_function(_render)
+    at.session_state["last_igehely"] = "2Sám 12,1-13"
+    at.session_state["passage_text"] = "Az Úr elküldte Nátánt Dávidhoz."
+    at.session_state["ui_mode"] = "cutting_table"
+    at.session_state[SERMON_WORKSHOP_KEY] = _sw()
+    at.session_state["text_workshop"] = {
+        "text_main_idea": "Isten szava leleplez és megbocsát.",
+        "approved_insights": [{"id": "i1", "content": "A példázat Dávidot a saját ítéletével szembesíti."}],
+    }
+    at.run(timeout=60)
+    at.button(key="ct_create_copy").click().run(timeout=60)
+    md = _markdown(at)
+    assert "Isten szava leleplez és megbocsát." in md
+    assert "A példázat Dávidot" in md
+    table_json = str(at.session_state[CUTTING_TABLE_KEY])
+    assert "leleplez" not in table_json and "A példázat Dávidot" not in table_json
