@@ -9,8 +9,8 @@ Opcionális főfül a sorrendben: Textusműhely → Igehirdetési műhely → **
 | `cutting_table_data.py` | Tartós adatmodell (Streamlit nélkül): normalizálás, munkapéldány készítése, aktív példány |
 | `cutting_table_source.py` | A forrásvázlat csak olvasó pillanatképe, forráslenyomat, változásjelzés |
 | `cutting_table_ui.py` | A fül felülete (`render_cutting_table_shell`), projektváltáskori resync, nézetválasztó, korlátfigyelmeztetés |
-| `cutting_table_views.py` | A négy nézet: Jelenetek, Történetív, Képrács, Halláspróba |
-| `cutting_table_style.py` | Stílus (a `--tx-*` tokenekkel) és a csak olvasó HTML-részek: áttekintő sáv, ív, idővonal, rács, olvasónézet |
+| `cutting_table_views.py` | Vázlatpont-kártyák (navigáció) és a négy nézet: Jelenetek, Történetív, Képrács, Halláspróba |
+| `cutting_table_style.py` | Stílus (a `--tx-*` tokenekkel) és a csak olvasó HTML-részek: kártyatartalom, arányos sáv, dramaturgiai görbe, idővonal, rács, motívumút, olvasónézet |
 
 Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új munka”), `workspace_data.py` (projektmentés, JSON-export, ujjlenyomat) és `workshop_nav_ui.py` (2 × 2 mobilrács négy nézetnél).
 
@@ -28,21 +28,34 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 ## Fázisok
 
 1. **Elkészült:** új fül, belépés, menthető munkapéldány, változásjelzés.
-2. **Elkészült:** szerkesztőfelület négy nézettel (lásd lent).
+2. **Elkészült:** szerkesztőfelület négy nézettel, majd a 2.5-ös vizuális és homiletikai finomítás (lásd lent).
 3. Tiszta előnézet és védett átadás az Íróasztalra (`apply_developed_outline_handoff` nélkül).
 
 ## A 2. fázis szerkesztőfelülete
 
 - **Egy adat, három nézet.** A Jelenetek, a Történetív és a Képrács ugyanazokat a rekordokat olvassa és írja (`scenes`, `segments`, `motifs`, `occurrences`). Egy motívum-előfordulás például a jelenetkártyán és a rácsban is szerkeszthető, és mindkét helyen ugyanazt a rekordot módosítja.
-- **Áttekintő sáv.** Mind a négy nézet fölött a teljes beszéd látszik: vázlatpontok, jelenetpöttyök (kép, kitöltött, üres) és a Fordulat/Örömhír jelzés.
-- **Jelenetkártya.** Az alapnézet egyszerű: munkacím, „Így mondanám el” mezők, új részlet, Fel/Le. Minden más a „Kérdések, jelölések és jegyzetek” lenyílóban van: egyszerre egy segítő kérdés („Másik kérdés”), nézőpont, érzékelhető részlet, jegyzet, részletenként képi mondat, Fordulat, Örömhír, eredet, forráshely, saját megjegyzés, valamint a jelenet motívumai és a törlés.
+- **Áttekintés.** Mind a négy nézet fölött a teljes beszéd látszik (a 2.5. fázistól kártyasorként, lásd lent).
+- **Jelenetkártya.** Az alapnézet egyszerű: munkacím és „Így mondanám el” mezők. A többi rész külön, egymástól függetlenül nyitható (lásd a 2.5. fázist).
 - **Háttéranyag.** Helyben, csak olvashatóan jelenik meg a vázlatpont kidolgozott támaszaiból (`source_key` alapján), a textus fő gondolatából, a jóváhagyott felismerésekből, az Íróasztal-kivonatokból és a vázlatkosárból. A munkapéldányba semmi nem másolódik át.
 - **Történetív.** A szószám szerint arányos sáv mutatja a Fordulat és az Örömhír helyét. Alatta függőleges idővonal fut a jelenetekkel és a megjelölt mondatokkal. A jelölések a lenyílóban állíthatók; ugyanaz a részlet lehet mindkettő.
-- **Képrács.** A sorok a motívumok, az oszlopok a vázlatpontok. A jelzések: első, visszatér (kihagyás után), új jelentés (eltér az előzőtől). Mobilon a táblázat helyett motívumonként függőleges út jelenik meg. Alatta a kiválasztott motívum útja pontonként szerkeszthető.
-- **Halláspróba.** Tiszta, serif olvasónézet munkacímek és belső jegyzetek nélkül, az egész beszédre vagy egy jelenetre. A „Próba kép nélkül” kapcsoló átmenetileg elrejti a képi mondatokat, az adatot nem módosítja; a nézet elhagyásakor alaphelyzetbe áll. A még el nem mentett próbajegyzet piszkozata nézetváltáskor is megmarad (csak a munkamenetben). A saját benyomás és a hallgatói visszajelzés külön mezőben menthető.
+- **Képrács.** A sorok a motívumok, az oszlopok a vázlatpontok. Mobilon a táblázat helyett motívumonként függőleges út jelenik meg. (A jelzéseket a 2.5. fázis pontosította.)
+- **Halláspróba.** Tiszta, serif olvasónézet munkacímek és belső jegyzetek nélkül, az egész beszédre vagy egy jelenetre. A képi mondatok átmenetileg elrejthetők (lásd a 2.5. fázist); az adat nem változik, és a nézet elhagyásakor minden alaphelyzetbe áll. A még el nem mentett próbajegyzet piszkozata nézetváltáskor is megmarad (csak a munkamenetben). A saját benyomás és a hallgatói visszajelzés külön mezőben menthető.
 - **Nincs kényszer.** Minden mező és jelölés elhagyható. A kép nélküli, érvelő beszéd is teljes, és nincs kötelező kitöltési sorrend.
 - **Mentési mód.** Minden mező `on_change`-re azonnal a tartós adatba ír, és minden kirajzoláskor onnan töltődik, így nézet- vagy fülváltáskor sem vész el szöveg. A tartalommal bíró elem törlése kétlépcsős megerősítést kér.
 - **Korlátok, csendes vágás nélkül.** A szöveghossz legfeljebb 200 karakter (cím), 4000 karakter (részlet) vagy 2000 karakter (jegyzet) lehet: a mezők `max_chars`-szal jelzik, a műveletek pedig a hosszabb bemenetet elutasítják (`CuttingTableLimitError`). A darabszám-korlátoknál a „hozzáadás” gomb letiltva, magyarázattal jelenik meg. 80% fölött figyelmeztetés jelenik meg; a munkapéldány tárhelyének ajánlott felső határa 600 kB. A korlátig töltött munkapéldány a projektmentés szűrőjén változatlanul megy át, ezt teszt ellenőrzi.
+
+## A 2.5. fázis finomításai
+
+- **Kártyanavigáció.** A vázlatpontok kártyái egyben a navigáció: kattintásra (vagy Tab + Enter) a vázlatpont jelenetei nyílnak meg; a korábbi, ismétlődő csempesoros választó megszűnt. A kártya opcionálisan mutatja az igehelyet, a kulcsmondatot és a fő motívumot (a „Kártyarészletek” kapcsolóval elrejthető), mindig mutatja a jelenetek és képek számát, a becsült időt és a Fordulat/Örömhír jelet. A kiválasztott kártya kiemelt kerettel és „Kiválasztva” jelzéssel jelenik meg. Ez a jelzés a gomb feliratának része, így képernyőolvasó is felolvassa. A fókuszált kártyának arany körvonala van. Mobilon a sor vízszintesen görgethető filmszalag: a következő kártya kilóg a képből, látható görgetősáv és „görgess oldalra” felirat jelzi a többit.
+- **Új, elhagyható mezők** (a `schema_version` marad 1; a régi adat alapértékkel töltődik):
+  - vázlatpont: `passage`, `key_sentence`, `main_motif_id`. A fő motívum azonosítóval hivatkozik, így az átnevezés mindenhol érvényesül. A motívum törlésekor, illetve betöltéskor az árva hivatkozás kiürül.
+  - jelenet: `tension` (0 = nincs megadva, egyébként 1–5), `role` és `role_custom`. A szerepek: Ráhangolás, Kérdésfelvetés, Feszültségteremtés, Kibontás, Elmélyülés, Szembesítés, Felismerés, Csúcspont, Feloldás, Alkalmazás, Kitekintés, Lezárás, Egyéni (saját megnevezéssel). Egyik sem kötelező, és mindkettő független a Fordulat/Örömhír jelöléstől.
+  - motívum-előfordulás: `development` (Elmélyül, Átértelmeződik, Beteljesedik — csak kézzel).
+- **Szétbontott jelenetszerkesztő.** A vázlatpont szintjén teljes szélességben az eredeti vázlat áll, mellette a „Vázlatpont adatai” (munkacím, igehely, kulcsmondat, fő motívum, sorrend) és a „Háttéranyag” lenyíló. A jelenetkártyán részletenként egy kis „Jelölések” panel nyílik: képi mondat, Fordulat, Örömhír, eredet, forráshely, jegyzet, mozgatás, törlés. A segítő kérdés, a „Nézőpont és érzékelés”, a „Dramaturgia” és a „Motívumok” külön nyílik, a feliratukon összefoglalóval. Ezek a lenyílók kulcsot kapnak, mert különben a felirat változásakor bezáródnának.
+- **Dramaturgiai görbe** (Történetív, alapból kikapcsolva). A sávval közös, szószám-arányos tengelyen csak a megadott feszültségértékek kapnak pontot. Két egymást követő megadott jelenet között folytonos vonal fut. Ha közöttük megadatlan jelenet van, csak halvány pontozott összekötés látszik. A megadatlan jelenet a görbe alatt szaggatott karikaként jelenik meg, nullaként soha nem. A szerep a pont fölött és az idővonalon látszik. Feszültség és szerep a nézetben jelenetenként is szerkeszthető.
+- **Képrács jelzései.** A szövegösszevetésen alapuló „új jelentés” megszűnt. Automatikus jelzés csak a Megjelenik (első előfordulás) és a Visszatér (kihagyás után). Az Elmélyül, Átértelmeződik és Beteljesedik minősítést csak a felhasználó adhatja, előfordulásonként. A „Motívum kiemelése” csempe (újbóli érintéssel kikapcsolható) kiemeli a motívum sorát és fölötte az útját, a többi sort halványítja, és megnyitja alatta a szerkesztőt.
+- **Halláspróba-elrejtés.** Egyetlen igazságforrás van: a munkamenetben tárolt, elrejtett képi részletek halmaza. Az egyedi jelölőnégyzetek ezt módosítják. Az összesített kapcsoló akkor áll bekapcsolva, ha a próbált rész minden képi mondata el van rejtve. Bekapcsolva mindet elrejti, kikapcsolva mindet visszahozza. Az olvasónézet (nagy párbeszédablak, csak betűméret-választóval) ugyanezt a halmazt használja. A nézet elhagyásakor minden elrejtés megszűnik, a tartós adat és az átadási beállítás nem változik (ezt teszt ellenőrzi).
+- **Mobil.** A nézetválasztó 640 px alatt egyenletes 2 × 2-es rács, visszafogott ikonokkal (`:material/…:`; az értékek változatlanok). A kártyák és a nézetválasztó CSS-e a Streamlit kulcsos konténereinek (`.st-key-…`) szerkezetére épül, és a Textus általános gombstílusát nagyobb specifitással írja felül. Streamlit-frissítéskor böngészős ellenőrzés kell.
 
 ## Későbbi MI-mentorálás (most nincs beépítve)
 

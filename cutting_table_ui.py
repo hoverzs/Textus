@@ -37,16 +37,17 @@ from cutting_table_source import (
     build_source_overview,
     compare_copy_with_source,
 )
-from cutting_table_style import CUTTING_TABLE_CSS, storyboard_html
+from cutting_table_style import CUTTING_TABLE_CSS
 from cutting_table_views import (
-    NO_IMAGE_KEY,
     NOTICE_KEY,
+    VIEW_ICONS,
     VIEW_KEY,
     VIEW_LABELS,
     VIEW_RENDERERS,
     VIEW_REHEARSAL,
     VIEW_SCENES,
-    selected_unit_id,
+    render_unit_strip,
+    reset_rehearsal_state,
 )
 from sermon_workshop_data import SERMON_WORKSHOP_KEY
 from ui_components import (
@@ -384,14 +385,17 @@ def _render_view_switch(copy: dict[str, Any]) -> str:
         last = st.session_state.get("_ct_view_last")
         st.session_state[VIEW_KEY] = last if last in VIEW_LABELS else VIEW_SCENES
     st.session_state["_ct_view_last"] = st.session_state[VIEW_KEY]
-    chosen = st.segmented_control(
-        "Nézet",
-        list(VIEW_LABELS),
-        format_func=VIEW_LABELS.get,
-        key=VIEW_KEY,
-        selection_mode="single",
-        label_visibility="collapsed",
-    )
+    # Keskeny kijelzőn a négy nézet egyenletes 2×2-es rácsba rendeződik
+    # (CSS: `.st-key-ct_view_switch`); az értékek nem változnak.
+    with st.container(key="ct_view_switch"):
+        chosen = st.segmented_control(
+            "Nézet",
+            list(VIEW_LABELS),
+            format_func=lambda view: f"{VIEW_ICONS[view]} {VIEW_LABELS[view]}",
+            key=VIEW_KEY,
+            selection_mode="single",
+            label_visibility="collapsed",
+        )
     return chosen if chosen in VIEW_LABELS else VIEW_SCENES
 
 
@@ -408,14 +412,13 @@ def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOv
         notice = st.session_state.pop(NOTICE_KEY, None)
         if notice:
             st.warning(notice)
-        # A beszéd egésze egy pillantásra — mind a négy nézet fölött.
-        st.markdown(
-            storyboard_html(copy, active_unit_id=selected_unit_id(copy)),
-            unsafe_allow_html=True,
-        )
+        # A beszéd egésze egy pillantásra, egyben navigáció — mind a négy
+        # nézet fölött. Kártyára kattintva a vázlatpont jelenetei nyílnak meg.
+        render_unit_strip(copy)
         view = _render_view_switch(copy)
         if view != VIEW_REHEARSAL:
-            st.session_state.pop(NO_IMAGE_KEY, None)
+            # A Halláspróba elrejtései látogatásonként átmenetiek.
+            reset_rehearsal_state()
         with st.container(key=f"ct_view_{view}"):
             VIEW_RENDERERS[view](copy)
     _render_new_copy_panel(table, overview)

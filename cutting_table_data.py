@@ -64,6 +64,37 @@ SEGMENT_ORIGIN_LABELS: dict[str, str] = {
 
 REHEARSAL_SCOPES: tuple[str, ...] = ("scene", "full")
 
+# Dramaturgiai szerepek (2.5): választható, nem kötelező, nincs előírt
+# sorrendjük. A Fordulat és az Örömhír jelöléstől függetlenek.
+DRAMATIC_ROLE_LABELS: dict[str, str] = {
+    "attunement": "Ráhangolás",
+    "question": "Kérdésfelvetés",
+    "tension": "Feszültségteremtés",
+    "unfolding": "Kibontás",
+    "deepening": "Elmélyülés",
+    "confrontation": "Szembesítés",
+    "recognition": "Felismerés",
+    "climax": "Csúcspont",
+    "resolution": "Feloldás",
+    "application": "Alkalmazás",
+    "outlook": "Kitekintés",
+    "closing": "Lezárás",
+    "custom": "Egyéni",
+}
+DRAMATIC_ROLES: tuple[str, ...] = tuple(DRAMATIC_ROLE_LABELS)
+CUSTOM_ROLE = "custom"
+# 0 = megadatlan; 1–5 a kézzel adott feszültségérték.
+TENSION_LEVELS: tuple[int, ...] = (1, 2, 3, 4, 5)
+
+# Motívum-előfordulás kézi minősítése (2.5). Automatikus jelölés csak a
+# „Megjelenik” és a „Visszatér”; jelentésváltozást a rendszer nem talál ki.
+MOTIF_DEVELOPMENT_LABELS: dict[str, str] = {
+    "deepens": "Elmélyül",
+    "reinterpreted": "Átértelmeződik",
+    "fulfilled": "Beteljesedik",
+}
+MOTIF_DEVELOPMENTS: tuple[str, ...] = tuple(MOTIF_DEVELOPMENT_LABELS)
+
 
 def _as_str(value: Any) -> str:
     return value if isinstance(value, str) else ""
@@ -150,14 +181,26 @@ def normalize_source_snapshot(raw: Any) -> dict[str, Any]:
     }
 
 
+def _tension(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 0
+    return value if value in TENSION_LEVELS else 0
+
+
 def _unit_fields(item: Mapping[str, Any]) -> dict[str, Any]:
+    # Igehely, kulcsmondat és fő motívum (2.5): opcionális kártyaadatok.
+    # A fő motívum azonosítóval hivatkozik, így az átnevezés mindenhol érvényes.
     return {
         "source_key": _as_str(item.get("source_key")),
         "working_title": _as_str(item.get("working_title")),
+        "passage": _as_str(item.get("passage")),
+        "key_sentence": _as_str(item.get("key_sentence")),
+        "main_motif_id": _as_str(item.get("main_motif_id")),
     }
 
 
 def _scene_fields(item: Mapping[str, Any]) -> dict[str, Any]:
+    role = _as_str(item.get("role"))
     # A nézőpont, az érzékelhető részlet és a jegyzet opcionális, belső
     # munkajegyzet — sosem kerül az elmondásra szánt szövegbe.
     return {
@@ -166,6 +209,9 @@ def _scene_fields(item: Mapping[str, Any]) -> dict[str, Any]:
         "perspective": _as_str(item.get("perspective")),
         "sensory_detail": _as_str(item.get("sensory_detail")),
         "note": _as_str(item.get("note")),
+        "tension": _tension(item.get("tension")),
+        "role": role if role in DRAMATIC_ROLES else "",
+        "role_custom": _as_str(item.get("role_custom")),
     }
 
 
@@ -191,12 +237,14 @@ def _motif_fields(item: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _occurrence_fields(item: Mapping[str, Any]) -> dict[str, Any]:
+    development = _as_str(item.get("development"))
     return {
         "motif_id": _as_str(item.get("motif_id")),
         "unit_id": _as_str(item.get("unit_id")),
         "scene_id": _as_str(item.get("scene_id")),
         "appearance": _as_str(item.get("appearance")),
         "meaning": _as_str(item.get("meaning")),
+        "development": development if development in MOTIF_DEVELOPMENTS else "",
     }
 
 
@@ -213,7 +261,7 @@ def _rehearsal_fields(item: Mapping[str, Any]) -> dict[str, Any]:
 
 def normalize_working_copy(raw: Any, *, index: int = 0) -> dict[str, Any]:
     data = raw if isinstance(raw, Mapping) else {}
-    return {
+    copy = {
         "id": _as_str(data.get("id")).strip() or f"recovered_copy_{index}",
         "created_at": _as_str(data.get("created_at")),
         "source": normalize_source_snapshot(data.get("source")),
@@ -230,6 +278,12 @@ def normalize_working_copy(raw: Any, *, index: int = 0) -> dict[str, Any]:
             data.get("rehearsals"), kind="rehearsal", limit=MAX_REHEARSALS, build=_rehearsal_fields
         ),
     }
+    # Törölt motívumra mutató fő motívum ne maradjon árván.
+    motif_ids = {m["id"] for m in copy["motifs"]}
+    for unit in copy["units"]:
+        if unit["main_motif_id"] not in motif_ids:
+            unit["main_motif_id"] = ""
+    return copy
 
 
 def normalize_cutting_table(raw: Any) -> dict[str, Any]:
@@ -363,6 +417,9 @@ def set_active_working_copy(session_state: MutableMapping[str, Any], copy_id: st
 MAX_TITLE_CHARS = 200
 MAX_SEGMENT_CHARS = 4000
 MAX_NOTE_CHARS = 2000
+MAX_PASSAGE_CHARS = 120
+MAX_KEY_SENTENCE_CHARS = 300
+MAX_ROLE_CHARS = 80
 
 # A tartós Vágóasztal-adat ajánlott felső mérete (bájt, JSON). A projekt
 # munkamenet-fájlja 2 MB-ig tölthető vissza; e fölött figyelmeztetünk.
@@ -445,9 +502,33 @@ def _move_within(items: list[dict[str, Any]], item_id: str, offset: int, group_f
 # --- vázlatpontok (munkaegységek) -------------------------------------------
 
 
+_UNIT_TEXT_FIELDS: dict[str, tuple[int, str]] = {
+    "working_title": (MAX_TITLE_CHARS, "Munkacím"),
+    "passage": (MAX_PASSAGE_CHARS, "Igehely"),
+    "key_sentence": (MAX_KEY_SENTENCE_CHARS, "Kulcsmondat"),
+}
+
+
 def rename_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, title: str) -> None:
-    unit = _find(_working_copy(session_state, copy_id)["units"], unit_id, "vázlatpont")
-    unit["working_title"] = _checked_text(title, MAX_TITLE_CHARS, "Munkacím")
+    update_unit(session_state, copy_id, unit_id, working_title=title)
+
+
+def update_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, **fields: Any) -> None:
+    copy = _working_copy(session_state, copy_id)
+    unit = _find(copy["units"], unit_id, "vázlatpont")
+    changes: dict[str, Any] = {}
+    for name, value in fields.items():
+        if name in _UNIT_TEXT_FIELDS:
+            limit, label = _UNIT_TEXT_FIELDS[name]
+            changes[name] = _checked_text(value, limit, label)
+        elif name == "main_motif_id":
+            motif_id = _as_str(value)
+            if motif_id:
+                _find(copy["motifs"], motif_id, "motívum")
+            changes[name] = motif_id
+        else:
+            raise ValueError(f"Nem szerkeszthető mező: {name}")
+    unit.update(changes)
 
 
 def move_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, offset: int) -> bool:
@@ -478,6 +559,9 @@ def add_scene(
         "perspective": "",
         "sensory_detail": "",
         "note": "",
+        "tension": 0,
+        "role": "",
+        "role_custom": "",
     }
     # A vázlatpont utolsó jelenete után kerül, a teljes sorrendben is.
     insert_at = len(copy["scenes"])
@@ -491,10 +575,26 @@ def add_scene(
 
 def update_scene(session_state: MutableMapping[str, Any], copy_id: str, scene_id: str, **fields: Any) -> None:
     scene = _find(_working_copy(session_state, copy_id)["scenes"], scene_id, "jelenet")
+    changes: dict[str, Any] = {}
     for name, value in fields.items():
-        if name not in _SCENE_TEXT_FIELDS:
+        if name in _SCENE_TEXT_FIELDS:
+            changes[name] = _checked_text(value, _SCENE_TEXT_FIELDS[name], "Jelenet")
+        elif name == "tension":
+            # None / 0 = megadatlan; más érték csak 1–5 lehet.
+            level = 0 if value in (None, 0) else value
+            if level and (isinstance(level, bool) or level not in TENSION_LEVELS):
+                raise ValueError("A feszültség 1 és 5 közötti egész szám lehet")
+            changes[name] = level
+        elif name == "role":
+            role = _as_str(value)
+            if role and role not in DRAMATIC_ROLES:
+                raise ValueError("Ismeretlen dramaturgiai szerep")
+            changes[name] = role
+        elif name == "role_custom":
+            changes[name] = _checked_text(value, MAX_ROLE_CHARS, "Saját szerep").strip()
+        else:
             raise ValueError(f"Nem szerkeszthető mező: {name}")
-        scene[name] = _checked_text(value, _SCENE_TEXT_FIELDS[name], "Jelenet")
+    scene.update(changes)
 
 
 def move_scene(session_state: MutableMapping[str, Any], copy_id: str, scene_id: str, offset: int) -> bool:
@@ -613,6 +713,9 @@ def delete_motif(session_state: MutableMapping[str, Any], copy_id: str, motif_id
     _find(copy["motifs"], motif_id, "motívum")
     copy["motifs"][:] = [m for m in copy["motifs"] if m["id"] != motif_id]
     copy["occurrences"][:] = [o for o in copy["occurrences"] if o["motif_id"] != motif_id]
+    for unit in copy["units"]:
+        if unit.get("main_motif_id") == motif_id:
+            unit["main_motif_id"] = ""
 
 
 def add_occurrence(
@@ -639,6 +742,7 @@ def add_occurrence(
         "scene_id": scene_id,
         "appearance": "",
         "meaning": "",
+        "development": "",
     }
     copy["occurrences"].append(occurrence)
     return occurrence["id"]
@@ -659,6 +763,11 @@ def update_occurrence(
                 if scene["unit_id"] != occurrence["unit_id"]:
                     raise ValueError("A jelenet másik vázlatponthoz tartozik")
             occurrence["scene_id"] = scene_id
+        elif name == "development":
+            development = _as_str(value)
+            if development and development not in MOTIF_DEVELOPMENTS:
+                raise ValueError("Ismeretlen motívumfejlődés")
+            occurrence["development"] = development
         else:
             raise ValueError(f"Nem szerkeszthető mező: {name}")
 
@@ -739,15 +848,16 @@ def word_count(text: str) -> int:
 def motif_track(copy: Mapping[str, Any], motif_id: str) -> list[dict[str, Any]]:
     """Egy motívum útja a vázlatpontokon át.
 
-    Vázlatpontonként: az előfordulások (jelenetsorrendben) és a jelzések —
-    ``first`` (első megjelenés), ``return`` (kihagyás után visszatér),
-    ``shift`` (a megértett jelentés eltér az előzőtől).
+    Vázlatpontonként: az előfordulások (jelenetsorrendben) és az automatikus
+    jelzések — ``first`` (Megjelenik: első előfordulás) és ``return``
+    (Visszatér: kihagyás után ismét jelen van). Tartalmi minősítést
+    (Elmélyül, Átértelmeződik, Beteljesedik) csak a felhasználó ad, az
+    előfordulás ``development`` mezőjében; a rendszer nem vet össze szövegeket.
     """
     scene_order = {s["id"]: i for i, s in enumerate(copy.get("scenes", []))}
     track: list[dict[str, Any]] = []
     seen_any = False
     previous_unit_had = False
-    last_meaning = ""
     for unit in copy.get("units", []):
         occurrences = [
             o for o in copy.get("occurrences", [])
@@ -760,16 +870,25 @@ def motif_track(copy: Mapping[str, Any], motif_id: str) -> list[dict[str, Any]]:
                 marks.append("first")
             elif not previous_unit_had:
                 marks.append("return")
-            for occurrence in occurrences:
-                meaning = _as_str(occurrence.get("meaning")).strip()
-                if meaning:
-                    if last_meaning and meaning != last_meaning and "shift" not in marks:
-                        marks.append("shift")
-                    last_meaning = meaning
             seen_any = True
-        track.append({"unit": unit, "occurrences": occurrences, "marks": marks})
+        developments = [o.get("development") for o in occurrences if o.get("development") in MOTIF_DEVELOPMENTS]
+        track.append(
+            {
+                "unit": unit,
+                "occurrences": occurrences,
+                "marks": marks,
+                "developments": list(dict.fromkeys(developments)),
+            }
+        )
         previous_unit_had = bool(occurrences)
     return track
+
+
+def scene_role_label(scene: Mapping[str, Any]) -> str:
+    role = scene.get("role", "")
+    if role == CUSTOM_ROLE:
+        return _as_str(scene.get("role_custom")).strip() or DRAMATIC_ROLE_LABELS[CUSTOM_ROLE]
+    return DRAMATIC_ROLE_LABELS.get(role, "")
 
 
 def storage_usage(table: Mapping[str, Any], copy: Mapping[str, Any] | None) -> list[dict[str, Any]]:
@@ -811,6 +930,17 @@ __all__ = [
     "normalize_source_snapshot",
     "normalize_working_copy",
     "set_active_working_copy",
+    "CUSTOM_ROLE",
+    "DRAMATIC_ROLES",
+    "DRAMATIC_ROLE_LABELS",
+    "MAX_KEY_SENTENCE_CHARS",
+    "MAX_PASSAGE_CHARS",
+    "MAX_ROLE_CHARS",
+    "MOTIF_DEVELOPMENTS",
+    "MOTIF_DEVELOPMENT_LABELS",
+    "TENSION_LEVELS",
+    "scene_role_label",
+    "update_unit",
     "CuttingTableLimitError",
     "MAX_MOTIFS",
     "MAX_NOTE_CHARS",

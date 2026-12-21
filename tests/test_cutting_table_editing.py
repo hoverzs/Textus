@@ -43,7 +43,8 @@ from cutting_table_style import (
     arc_bar_html,
     grid_html,
     reading_html,
-    storyboard_html,
+    card_html,
+    curve_html,
     timeline_html,
 )
 from workspace_data import sanitize_project_data_report
@@ -236,7 +237,7 @@ def test_scene_cap_blocks_new_scene_without_touching_existing():
         {"id": f"s{i}", "unit_id": u1, "title": f"{i}", "perspective": "", "sensory_detail": "", "note": ""}
         for i in range(MAX_SCENES)
     )
-    before = copy_module.deepcopy(state[CUTTING_TABLE_KEY])
+    before = normalize_cutting_table(copy_module.deepcopy(state[CUTTING_TABLE_KEY]))
     with pytest.raises(CuttingTableLimitError):
         add_scene(state, cid, u1)
     assert state[CUTTING_TABLE_KEY] == before
@@ -314,16 +315,91 @@ def _nathan_state() -> tuple[dict, str]:
     return state, cid
 
 
-def test_motif_track_marks_first_return_and_shift():
-    state, _cid = _nathan_state()
+def test_motif_track_marks_only_appearance_and_return_automatically():
+    state, cid = _nathan_state()
     copy = _copy(state)
     track = motif_track(copy, copy["motifs"][0]["id"])
     marks = [entry["marks"] for entry in track]
-    assert marks[0] == []
-    assert marks[1] == ["first"]
-    assert marks[2] == []
-    assert marks[3] == ["return", "shift"]
-    assert marks[4] == []
+    # A két előfordulás jelentése szövegesen eltér, mégsem lesz automatikus
+    # „új jelentés”: tartalmi minősítést csak a felhasználó ad.
+    assert marks == [[], ["first"], [], ["return"], []]
+    assert all(entry["developments"] == [] for entry in track)
+    occurrence_id = track[3]["occurrences"][0]["id"]
+    update_occurrence(state, cid, occurrence_id, development="reinterpreted")
+    track = motif_track(_copy(state), _copy(state)["motifs"][0]["id"])
+    assert track[3]["developments"] == ["reinterpreted"]
+    assert track[3]["marks"] == ["return"]
+    with pytest.raises(ValueError):
+        update_occurrence(state, cid, occurrence_id, development="shift")
+
+
+def test_new_fields_default_empty_and_old_data_loads():
+    old = {
+        "schema_version": 1,
+        "active_copy_id": "c1",
+        "copies": [{
+            "id": "c1",
+            "units": [{"id": "u1", "source_key": "k", "working_title": "A"}],
+            "scenes": [{"id": "s1", "unit_id": "u1", "title": "J"}],
+            "motifs": [{"id": "m1", "name": "bárány"}],
+            "occurrences": [{"id": "o1", "motif_id": "m1", "unit_id": "u1", "scene_id": "s1"}],
+        }],
+    }
+    copy = normalize_cutting_table(old)["copies"][0]
+    assert copy["units"][0] | {} == {
+        "id": "u1", "source_key": "k", "working_title": "A",
+        "passage": "", "key_sentence": "", "main_motif_id": "",
+    }
+    scene = copy["scenes"][0]
+    assert (scene["tension"], scene["role"], scene["role_custom"]) == (0, "", "")
+    assert copy["occurrences"][0]["development"] == ""
+    # determinisztikus: kétszeri normalizálás ugyanazt adja
+    assert normalize_cutting_table(normalize_cutting_table(old)) == normalize_cutting_table(old)
+
+
+def test_tension_and_role_are_optional_and_validated():
+    state, cid = _state()
+    sid = add_scene(state, cid, _unit_ids(state)[0])
+    update_scene(state, cid, sid, tension=4, role="recognition")
+    update_scene(state, cid, sid, tension=None)
+    scene = _copy(state)["scenes"][0]
+    assert scene["tension"] == 0 and scene["role"] == "recognition"
+    for bad in (6, -1, True, "3", 2.5):
+        with pytest.raises(ValueError):
+            update_scene(state, cid, sid, tension=bad)
+    with pytest.raises(ValueError):
+        update_scene(state, cid, sid, role="ismeretlen")
+    update_scene(state, cid, sid, role="custom", role_custom="  Csend  ")
+    from cutting_table_data import scene_role_label
+    assert scene_role_label(_copy(state)["scenes"][0]) == "Csend"
+    update_scene(state, cid, sid, role_custom="")
+    assert scene_role_label(_copy(state)["scenes"][0]) == "Egyéni"
+    # garbage a tárolt adatban -> megadatlan
+    raw = copy_module.deepcopy(state[CUTTING_TABLE_KEY])
+    raw["copies"][0]["scenes"][0].update(tension=9, role="xyz")
+    scene = normalize_cutting_table(raw)["copies"][0]["scenes"][0]
+    assert (scene["tension"], scene["role"]) == (0, "")
+
+
+def test_main_motif_by_id_follows_rename_and_clears_on_delete():
+    state, cid = _state()
+    u1 = _unit_ids(state)[0]
+    mid = add_motif(state, cid, "bárány")
+    from cutting_table_data import rename_motif, update_unit
+    update_unit(state, cid, u1, main_motif_id=mid, passage="2Sám 12,1-4", key_sentence="Egyetlen bárány.")
+    rename_motif(state, cid, mid, "kisbárány")
+    copy = _copy(state)
+    unit = copy["units"][0]
+    assert unit["main_motif_id"] == mid
+    assert {m["id"]: m["name"] for m in copy["motifs"]}[unit["main_motif_id"]] == "kisbárány"
+    with pytest.raises(ValueError):
+        update_unit(state, cid, u1, main_motif_id="nincs-ilyen")
+    delete_motif(state, cid, mid)
+    assert _copy(state)["units"][0]["main_motif_id"] == ""
+    # árva hivatkozás betöltéskor is törlődik
+    raw = copy_module.deepcopy(state[CUTTING_TABLE_KEY])
+    raw["copies"][0]["units"][0]["main_motif_id"] = "torolt"
+    assert normalize_cutting_table(raw)["copies"][0]["units"][0]["main_motif_id"] == ""
 
 
 def test_views_read_the_same_records():
@@ -333,9 +409,9 @@ def test_views_read_the_same_records():
     assert "Nátán megszólítása:" in grid and "Dávid saját bűne" in grid
     timeline = timeline_html(copy)
     assert "Te vagy az az ember!" in timeline and "Fordulat" in timeline and "Örömhír" in timeline
-    board = storyboard_html(copy)
-    assert board.count("ct-board-unit") == 5
-    assert "ct-chip turn" in board and "ct-chip gospel" in board
+    cards = [card_html(copy, unit, details=True, current=False) for unit in copy["units"]]
+    assert len(cards) == 5
+    assert any("ct-chip turn" in c for c in cards) and any("ct-chip gospel" in c for c in cards)
 
 
 def test_rehearsal_without_images_hides_only_image_segments_and_keeps_data():
@@ -361,7 +437,15 @@ def test_reading_view_escapes_user_text():
     html, _w, _h = reading_html(_copy(state))
     assert "<script>" not in html and "&lt;script&gt;" in html
     update_scene(state, cid, sid, title='"><img src=x>')
-    assert "<img" not in storyboard_html(_copy(state))
+    copy = _copy(state)
+    update_unit_fields = {"passage": "<b>x</b>", "key_sentence": '"><img src=x>'}
+    from cutting_table_data import update_unit
+
+    update_unit(state, cid, copy["units"][0]["id"], **update_unit_fields)
+    copy = _copy(state)
+    card = card_html(copy, copy["units"][0], details=True, current=False)
+    assert "<img" not in card and "<b>" not in card
+    assert "<img" not in timeline_html(copy) and "<img" not in curve_html(copy)[0]
 
 
 def test_ordered_segments_follow_unit_then_scene_order():
@@ -380,3 +464,101 @@ def test_delete_segment():
     gid = add_segment(state, cid, sid, text="kettő")
     delete_segment(state, cid, gid)
     assert len(segments_for_scene(_copy(state), sid)) == 1
+
+
+def test_card_shows_optional_details_only_when_enabled():
+    state, cid = _nathan_state()
+    from cutting_table_data import update_unit
+
+    copy = _copy(state)
+    index = next(i for i, u in enumerate(copy["units"]) if scenes_for_unit(copy, u["id"]))
+    mid = copy["motifs"][0]["id"]
+    update_unit(
+        state, cid, copy["units"][index]["id"],
+        passage="2Sám 12,1–4", key_sentence="Egyetlen bárány.", main_motif_id=mid,
+    )
+    copy = _copy(state)
+    unit = copy["units"][index]
+    full = card_html(copy, unit, details=True, current=False)
+    assert "2Sám 12,1–4" in full and "Egyetlen bárány." in full and "ct-chip motif" in full
+    assert "jelenet" in full and "perc" in full
+    bare = card_html(copy, unit, details=False, current=False)
+    assert "2Sám 12,1–4" not in bare and "Egyetlen bárány." not in bare and "ct-chip motif" not in bare
+    # Állapotjelzés részletek nélkül is marad
+    assert "jelenet" in bare
+
+
+def _tension_state():
+    state, cid = _state()
+    u1, u2, u3 = _unit_ids(state)
+    scenes = [add_scene(state, cid, u, title=t) for u, t in ((u1, "a"), (u1, "b"), (u2, "c"), (u3, "d"))]
+    for sid in scenes:
+        gid = segments_for_scene(_copy(state), sid)[0]["id"]
+        update_segment(state, cid, gid, text="egy két három négy öt hat")
+    return state, cid, scenes
+
+
+def test_curve_draws_only_set_tensions_and_never_drops_to_zero():
+    state, cid, (a, b, c, d) = _tension_state()
+    html, set_count, total = curve_html(_copy(state))
+    assert (set_count, total) == (0, 4)
+    assert "ct-curve-pt" not in html and html.count("ct-curve-unset") == 4
+    update_scene(state, cid, a, tension=2, role="question")
+    update_scene(state, cid, b, tension=4)
+    update_scene(state, cid, d, tension=5, role="custom", role_custom="Csend")
+    html, set_count, total = curve_html(_copy(state))
+    assert (set_count, total) == (3, 4)
+    assert html.count('class="ct-curve-pt"') == 3
+    assert html.count("ct-curve-unset") == 1
+    # a–b folytonos vonal, b–d között megadatlan c: csak pontozott összekötés
+    assert html.count('stroke-dasharray="2 5"') == 1
+    assert html.count('stroke="var(--tx-accent)" stroke-width="2.5"') == 1
+    # a hiányzó érték nem kerül a skála aljára (1-es szint = 100%)
+    assert "top:100.00%" not in html
+    assert "Kérdésfelvetés" in html and "Csend" in html
+
+
+def test_curve_points_share_the_arc_axis():
+    from cutting_table_style import arc_layout
+
+    state, cid, scenes = _tension_state()
+    layout = arc_layout(_copy(state))
+    xs = [layout["scene_x"][sid] for sid in scenes]
+    assert xs == sorted(xs)
+    for row in layout["units"]:
+        for sid in scenes:
+            unit_id = next(s["unit_id"] for s in _copy(state)["scenes"] if s["id"] == sid)
+            if unit_id == row["unit"]["id"]:
+                assert row["start"] <= layout["scene_x"][sid] <= row["start"] + row["width"]
+
+
+def test_grid_focus_highlights_one_motif_and_shows_manual_developments():
+    state, cid = _nathan_state()
+    copy = _copy(state)
+    mid = copy["motifs"][0]["id"]
+    plain = grid_html(copy)
+    assert "has-focus" not in plain and "is-focus" not in plain
+    assert "Megjelenik" in plain and "Visszatér" in plain
+    assert "új jelentés" not in plain and "Átértelmeződik" not in plain
+    occurrence = [o for o in copy["occurrences"] if o["motif_id"] == mid][-1]
+    update_occurrence(state, cid, occurrence["id"], development="reinterpreted")
+    focused = grid_html(_copy(state), focus_motif_id=mid)
+    assert "ct-grid has-focus" in focused and focused.count('<tr class="is-focus">') == 1
+    assert "Átértelmeződik" in focused and 'class="ct-path is-focus"' in focused
+    # ismeretlen azonosító: nincs kiemelés
+    assert "has-focus" not in grid_html(_copy(state), focus_motif_id="nincs")
+
+
+def test_reading_hides_only_listed_image_segments():
+    state, _cid = _nathan_state()
+    copy = _copy(state)
+    image_ids = [g["id"] for _u, _s, g in ordered_segments(copy) if g.get("is_image")]
+    plain_ids = [g["id"] for _u, _s, g in ordered_segments(copy) if not g.get("is_image")]
+    html, _w, hidden = reading_html(copy, hidden_ids=image_ids[:1] + plain_ids[:1])
+    assert hidden == 1
+    assert "autós" not in html
+    # nem képi részlet nem rejthető el
+    first_plain = next(g for _u, _s, g in ordered_segments(copy) if g["id"] == plain_ids[0])
+    assert first_plain["text"].split()[0] in html
+    big, _w, _h = reading_html(copy, size="xl", focus=True)
+    assert "size-xl" in big and "is-focus" in big
