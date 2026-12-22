@@ -120,21 +120,44 @@ def test_source_note_is_used_only_locally_for_verse_preselection():
     assert "Kovács" not in _prompt_and_bundle(request)
 
 
-def test_origin_marking_is_excluded_until_the_module_allows_it():
-    state, cid, refs = build_state()
+def test_origin_category_is_sent_only_when_switched_on_d5():
+    state, cid, refs = build_state(with_probes=True)
     update_segment(state, cid, refs["target"], origin="inference")
     request = make_request(state, refs)
+    assert request.origin_available and not request.origin_included
     assert all(p.origin_label == "" for p in request.pieces)
     assert "eredete a lelkész jelölése szerint" not in _prompt_and_bundle(request)
 
+    switched = make_request(state, refs, include_origin=True)
+    assert switched.origin_included
+    target = next(p for p in switched.pieces if p.role == ROLE_TARGET)
+    assert target.origin_label == "Következtetés"
+    text = _prompt_and_bundle(switched)
+    assert "Következtetés" in text
+    # A szabad szöveges forráshely és a megjegyzés ekkor sem megy ki.
+    for name in ("source_note", "private_note"):
+        assert PROBES[name].split()[0] not in text
+    # Az eredet bekapcsolása a küldött anyag része: a lenyomat változik.
+    assert switched.text_fingerprint != request.text_fingerprint
+
+
+def test_origin_toggle_is_offered_only_when_a_sent_piece_has_origin():
+    state, _cid, refs = build_state()
+    request = make_request(state, refs, include_origin=True)
+    assert not request.origin_available and not request.origin_included
+
+
+def test_module_without_origin_field_never_sends_it():
+    state, cid, refs = build_state()
+    update_segment(state, cid, refs["target"], origin="inference")
     package = default_rule_package()
     module = package.module("fidelity")
     question = module.question("scripture_fidelity")
-    widened_q = dataclasses.replace(question, fields=question.fields | {"segment.origin"})
-    widened = dataclasses.replace(package, modules={"fidelity": dataclasses.replace(module, questions=(widened_q,))})
-    request = make_request(state, refs, package=widened)
-    target = next(p for p in request.pieces if p.role == ROLE_TARGET)
-    assert target.origin_label == "Következtetés"
+    narrowed_q = dataclasses.replace(question, fields=question.fields - {"segment.origin"})
+    narrowed = dataclasses.replace(package, modules={"fidelity": dataclasses.replace(module, questions=(narrowed_q,))})
+    request = make_request(state, refs, package=narrowed, include_origin=True)
+    assert not request.origin_available
+    assert all(p.origin_label == "" for p in request.pieces)
 
 
 def test_main_idea_can_be_switched_off_and_key_sentence_is_never_sent():

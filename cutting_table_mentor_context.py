@@ -200,6 +200,8 @@ class RequestOptions:
     include_next: bool | None = None
     include_main_idea: bool = True
     verse_numbers: tuple[int, ...] | None = None
+    # D5: az eredet kategóriája csak külön bekapcsolásra megy ki (alapból nem).
+    include_origin: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +268,8 @@ class MentorRequest:
     unit_passage: str = ""
     main_idea: str = ""
     main_idea_available: bool = False
+    origin_available: bool = False
+    origin_included: bool = False
     sentences: tuple[str, ...] = ()
     sentence_index: int | None = None
     previous: NeighborInfo = field(default_factory=NeighborInfo)
@@ -461,6 +465,9 @@ def _segment_included(segment: Mapping[str, Any]) -> bool:
 
 
 def _origin_label(segment: Mapping[str, Any], question: MentorQuestion) -> str:
+    """Az eredet kategóriájának címkéje, ha a kérdés engedi (a küldést a
+    ``RequestOptions.include_origin`` dönti el). A szabad szöveges forráshely
+    és a megjegyzések sosem kerülnek ide."""
     if not question.allows("segment.origin"):
         return ""
     return SEGMENT_ORIGIN_LABELS.get(str(segment.get("origin") or ""), "")
@@ -485,6 +492,8 @@ class ScopeResult:
     next: NeighborInfo = field(default_factory=NeighborInfo)
     unit_passage: str = ""
     reference_candidates: tuple[str, ...] = ()  # helyben, versek előválasztására
+    origin_available: bool = False
+    origin_included: bool = False
 
 
 def _neighbor(
@@ -546,8 +555,16 @@ def _build_segment_scope(question: MentorQuestion, options: RequestOptions, data
     if next_info.included and next_seg is not None:
         raw.append((ROLE_NEXT, next_text, str(next_seg.get("id")), _origin_label(next_seg, question)))
 
+    origin_available = any(orig for *_rest, orig in raw)
+    origin_included = origin_available and options.include_origin
     pieces = tuple(
-        TextPiece(id=f"r{i}", role=role, text=piece_text, segment_id=sid, origin_label=orig)
+        TextPiece(
+            id=f"r{i}",
+            role=role,
+            text=piece_text,
+            segment_id=sid,
+            origin_label=orig if origin_included else "",
+        )
         for i, (role, piece_text, sid, orig) in enumerate(raw, start=1)
     )
     target_piece = next(p for p in pieces if p.role == ROLE_TARGET)
@@ -568,6 +585,8 @@ def _build_segment_scope(question: MentorQuestion, options: RequestOptions, data
         next=next_info,
         unit_passage=unit_passage if question.allows("unit.passage") else "",
         reference_candidates=tuple(candidates),
+        origin_available=origin_available,
+        origin_included=origin_included,
     )
 
 
@@ -637,6 +656,8 @@ def build_request(
         sentence_index=scope.sentence_index,
         previous=scope.previous,
         next=scope.next,
+        origin_available=scope.origin_available,
+        origin_included=scope.origin_included,
     )
     if scope.block:
         return _blocked(base, scope.block)

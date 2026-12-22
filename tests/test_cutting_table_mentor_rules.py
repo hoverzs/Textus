@@ -55,10 +55,12 @@ def test_repository_package_loads_without_errors():
     assert package.rules_version(module) == "0.1.0/fidelity@0.1.0"
 
 
-def test_fidelity_fields_are_narrowed_and_origin_waits_for_decision_d5():
+def test_fidelity_fields_are_narrowed_and_origin_is_allowed_by_d5():
     question = default_rule_package().module("fidelity").question("scripture_fidelity")
     assert question.fields <= set(FIELD_CATALOG)
-    assert "segment.origin" not in question.fields
+    # D5: a kategória küldhető (alapból kikapcsolva), a szabad szöveg nem.
+    assert "segment.origin" in question.fields
+    assert "segment.source_note" not in question.fields
     assert {"segment.text", "segment.neighbors", "sermon.main_idea", "bible.verses"} <= question.fields
 
 

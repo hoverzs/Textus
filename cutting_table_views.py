@@ -555,10 +555,12 @@ def _render_segment_menu(copy: Mapping[str, Any], segment: Mapping[str, Any], po
         origin_key = f"ct_seg_origin_{gid}"
         _seed(origin_key, segment.get("origin", ""))
         st.selectbox(
-            "Eredet (csak neked)",
+            "Eredet",
             ("",) + SEGMENT_ORIGINS,
             format_func=lambda o: SEGMENT_ORIGIN_LABELS.get(o, "Nincs megjelölve"),
             key=origin_key,
+            help="Neked szóló jelölés. Csak a kategória mehet át a mentornak, "
+            "és csak akkor, ha az előnézetben külön bekapcsolod.",
             on_change=_save_field,
             args=(update_segment, copy_id, gid, "origin", origin_key),
         )

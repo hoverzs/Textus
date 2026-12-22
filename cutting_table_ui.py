@@ -37,6 +37,13 @@ from cutting_table_source import (
     build_source_overview,
     compare_copy_with_source,
 )
+from cutting_table_mentor_ui import (
+    MENTOR_CSS,
+    mentor_available_in,
+    mentor_enabled,
+    render_mentor_panel,
+    render_mentor_toggle,
+)
 from cutting_table_style import CUTTING_TABLE_CSS
 from cutting_table_views import (
     NOTICE_KEY,
@@ -385,6 +392,19 @@ def _render_view_switch(copy: dict[str, Any]) -> str:
         last = st.session_state.get("_ct_view_last")
         st.session_state[VIEW_KEY] = last if last in VIEW_LABELS else VIEW_SCENES
     st.session_state["_ct_view_last"] = st.session_state[VIEW_KEY]
+    if not mentor_enabled():
+        # Kikapcsolt mentor (D9): pontosan a mentor nélküli felület.
+        return _render_view_choice()
+    # A Mentor gomb a választóval egy sorban, jobbra; keskeny kijelzőn a
+    # 2×2-es rács alá kerül (CSS: `.st-key-ct_view_row`).
+    with st.container(horizontal=True, vertical_alignment="center", gap="small", key="ct_view_row"):
+        chosen = _render_view_choice()
+        if mentor_available_in(chosen):
+            render_mentor_toggle()
+    return chosen
+
+
+def _render_view_choice() -> str:
     # Keskeny kijelzőn a négy nézet egyenletes 2×2-es rácsba rendeződik
     # (CSS: `.st-key-ct_view_switch`); az értékek nem változnak.
     with st.container(key="ct_view_switch"):
@@ -419,6 +439,8 @@ def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOv
         if view != VIEW_REHEARSAL:
             # A Halláspróba elrejtései látogatásonként átmenetiek.
             reset_rehearsal_state()
+        if mentor_available_in(view):
+            render_mentor_panel(copy)
         with st.container(key=f"ct_view_{view}"):
             VIEW_RENDERERS[view](copy)
     _render_new_copy_panel(table, overview)
@@ -437,6 +459,8 @@ def render_cutting_table_shell() -> None:
     """
     _apply_cutting_table_resync_if_needed()
     st.markdown(CUTTING_TABLE_CSS, unsafe_allow_html=True)
+    if mentor_enabled():
+        st.markdown(MENTOR_CSS, unsafe_allow_html=True)
     render_page_intro(
         title=CUTTING_TABLE_LABEL,
         body=CUTTING_TABLE_INTRO,

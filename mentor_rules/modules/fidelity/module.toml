@@ -31,11 +31,13 @@ views = ["scenes"]
 scope = "segment"
 bible = "required"
 intents = ["observation", "variant"]
-# A kódban rögzített fehérlista szűkítése. A "segment.origin" a D5 döntésig
-# szándékosan nincs a listában.
+# A kódban rögzített fehérlista szűkítése. D5: a "segment.origin" (csak az
+# eredet kategóriája) engedélyezett, de csak a lelkész külön bekapcsolására
+# megy ki; alapból nem.
 fields = [
   "segment.text",
   "segment.neighbors",
+  "segment.origin",
   "sermon.main_idea",
   "unit.passage",
   "bible.verses",
