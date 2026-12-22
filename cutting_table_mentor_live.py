@@ -27,7 +27,7 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any, Callable, Mapping, MutableMapping
 
-from cutting_table_mentor_config import MentorConfig, describe_thinking, thinking_config_for
+from cutting_table_mentor_config import MentorConfig, describe_thinking, sends_temperature, thinking_config_for
 from cutting_table_mentor_engine import (
     OUTCOME_BUSY,
     OUTCOME_NO_KEY,
@@ -55,7 +55,15 @@ STATUS_TO_OUTCOME: dict[str, str] = {
 
 # Ezeket a paramétereket az illesztő maga állítja; a motor felől érkező
 # értékük nem írhatja felül.
-_FORCED_KEYS = ("model_override", "thinking_config", "allow_retries", "use_cache", "usage_sink", "timeout_s")
+_FORCED_KEYS = (
+    "model_override",
+    "thinking_config",
+    "allow_retries",
+    "use_cache",
+    "usage_sink",
+    "timeout_s",
+    "omit_temperature",
+)
 
 
 @dataclass(frozen=True)
@@ -159,6 +167,10 @@ class LiveMentorCaller:
         thinking = self.thinking_config(thinking_budget) if thinking_budget is not None else None
         sink: dict[str, Any] = {}
         call_kwargs = {k: v for k, v in kwargs.items() if k not in _FORCED_KEYS}
+        if not sends_temperature(self._config.model):
+            # A modell dokumentáltan figyelmen kívül hagyja: ki sem küldjük.
+            call_kwargs.pop("temperature", None)
+            call_kwargs["omit_temperature"] = True
         call_kwargs.update(
             model_override=self._config.model,
             thinking_config=thinking,

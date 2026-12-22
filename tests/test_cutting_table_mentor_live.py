@@ -782,3 +782,59 @@ def test_live_blocked_request_makes_no_call():
     _button(at, "ct_mentor_toggle").click()
     at = at.run(timeout=90)
     assert _button(at, "ct_mentor_ask").disabled and _calls(at) == []
+
+
+# ---------------------------------------------------------------------------
+# M5 előkészítés: gemini-3.5-flash-lite és gemini-3.6-flash
+# ---------------------------------------------------------------------------
+
+M5_MODELS = ("gemini-3.5-flash-lite", "gemini-3.6-flash")
+
+
+@pytest.mark.parametrize("model", M5_MODELS)
+def test_m5_models_get_low_thinking_level_and_no_temperature(model):
+    from cutting_table_mentor_config import sends_temperature
+
+    assert thinking_config_for(model, MODULE.thinking_budget) == {"thinkingLevel": "low"}
+    assert thinking_config_for(model, 0) == {"thinkingLevel": "minimal"}
+    assert not sends_temperature(model)
+    assert sends_temperature("gemini-2.5-flash") and sends_temperature("gemini-3-flash-preview")
+
+
+def test_omit_temperature_defaults_off_and_drops_only_temperature():
+    import inspect
+
+    import app as app_mod
+
+    for fn in (app_mod.generate_text, app_mod._build_payload):
+        param = inspect.signature(fn).parameters["omit_temperature"]
+        assert param.default is False
+    with patch.object(app_mod, "st") as st_mock:
+        st_mock.session_state = {"temperature": 0.3}
+        plain = app_mod._build_payload("próba", False, "gemini-2.5-flash", max_output_tokens=100)
+        omitted = app_mod._build_payload(
+            "próba", False, "gemini-3.6-flash", max_output_tokens=100, omit_temperature=True
+        )
+    assert plain["generationConfig"] == {"temperature": 0.3, "maxOutputTokens": 100}
+    assert omitted["generationConfig"] == {"maxOutputTokens": 100}
+
+
+@pytest.mark.parametrize("model", M5_MODELS)
+def test_full_path_for_m5_models_sends_identical_bodies(model):
+    """A két modell ugyanazt a kérést kapja; csak az URL modellneve tér el."""
+    state, _cid, refs = build_state()
+    request = make_request(state, refs)
+    bodies = {}
+    for name in (model, "gemini-3.6-flash" if model != "gemini-3.6-flash" else "gemini-3.5-flash-lite"):
+        config = MentorConfig(mode=MENTOR_MODE_LIVE, model=name)
+        with patched_app([_mentor_reply()]) as (app_mod, posts, _s):
+            outcome = ask_mentor(PACKAGE, request, LiveMentorCaller(app_mod.generate_text, config, log=None))
+        assert outcome.ok
+        assert f"/models/{name}:generateContent" in posts[0][0]
+        bodies[name] = posts[0][1]["json"]
+    first, second = bodies.values()
+    assert first == second
+    cfg = first["generationConfig"]
+    assert "temperature" not in cfg
+    assert cfg["thinkingConfig"] == {"thinkingLevel": "low"}
+    assert cfg["maxOutputTokens"] == MODULE.max_output_tokens

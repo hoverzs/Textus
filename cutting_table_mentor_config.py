@@ -70,6 +70,9 @@ class ModelProfile:
     max_budget: int = 0
     can_disable: bool = False
     levels: tuple[str, ...] = ()
+    # False: a modell a mintavételi paramétereket (temperature) dokumentáltan
+    # figyelmen kívül hagyja, és az eltávolításukat kéri — nem küldjük.
+    sampling: bool = True
 
 
 # A sorrend számít: a hosszabb (pontosabb) előtag van elöl.
@@ -77,6 +80,11 @@ MODEL_PROFILES: tuple[ModelProfile, ...] = (
     ModelProfile("gemini-2.5-flash-lite", THINKING_BUDGET, 512, 24576, can_disable=True),
     ModelProfile("gemini-2.5-flash", THINKING_BUDGET, 1, 24576, can_disable=True),
     ModelProfile("gemini-2.5-pro", THINKING_BUDGET, 128, 32768, can_disable=False),
+    # Hivatalos modelloldalak (2026. júliusi frissítés, ellenőrizve 2026-12-22):
+    # szintek minimal/low/medium/high; alapértelmezés 3.5 Flash-Lite: minimal,
+    # 3.6 Flash: medium; a temperature/top_p/top_k paramétert távolítsuk el.
+    ModelProfile("gemini-3.5-flash-lite", THINKING_LEVEL, levels=("minimal", "low", "medium", "high"), sampling=False),
+    ModelProfile("gemini-3.6-flash", THINKING_LEVEL, levels=("minimal", "low", "medium", "high"), sampling=False),
     ModelProfile("gemini-3-flash", THINKING_LEVEL, levels=("minimal", "low", "medium", "high")),
     ModelProfile("gemini-3.1-pro", THINKING_LEVEL, levels=("low", "medium", "high")),
     ModelProfile("gemini-3-pro", THINKING_LEVEL, levels=("low", "high")),
@@ -117,6 +125,12 @@ def thinking_config_for(model: str, budget: int) -> dict[str, Any] | None:
     if level not in profile.levels:
         level = profile.levels[0]
     return {"thinkingLevel": level}
+
+
+def sends_temperature(model: str) -> bool:
+    """Küldhető-e ``temperature`` a modellnek (ismeretlen modellnél igen)."""
+    profile = profile_for(model)
+    return True if profile is None else profile.sampling
 
 
 def describe_thinking(config: Mapping[str, Any] | None) -> str:
@@ -289,5 +303,6 @@ __all__ = [
     "profile_for",
     "resolve_mentor_config",
     "resolve_mentor_mode",
+    "sends_temperature",
     "thinking_config_for",
 ]

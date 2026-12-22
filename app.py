@@ -6699,6 +6699,7 @@ def _build_payload(
     response_schema: dict | None = None,
     temperature: float | None = None,
     thinking_config: dict | None = None,
+    omit_temperature: bool = False,
 ) -> dict:
     """Összeállítja a Gemini REST kérés JSON body-ját (`model` = Flash vagy Flash Lite).
 
@@ -6715,6 +6716,8 @@ def _build_payload(
     `thinking_config`: opcionális `generationConfig.thinkingConfig` (pl.
     `{"thinkingBudget": 1024}` vagy `{"thinkingLevel": "low"}`); None esetén
     a kérés változatlan, a modell saját alapértelmezése érvényes.
+    `omit_temperature=True`: a `temperature` mező kimarad (a Gemini 3.5+
+    modellek dokumentáltan figyelmen kívül hagyják, és az eltávolítását kérik).
     """
     task_block = (
         "==================================================\n"
@@ -6740,9 +6743,7 @@ def _build_payload(
         if temperature is not None
         else float(st.session_state.get("temperature", 0.3))
     )
-    gen_cfg: dict = {
-        "temperature": effective_temperature,
-    }
+    gen_cfg: dict = {} if omit_temperature else {"temperature": effective_temperature}
     if max_output_tokens is not None and int(max_output_tokens) > 0:
         gen_cfg["maxOutputTokens"] = int(max_output_tokens)
     if response_mime_type:
@@ -6781,6 +6782,7 @@ def generate_text(
     thinking_config: dict | None = None,
     allow_retries: bool = True,
     usage_sink: dict | None = None,
+    omit_temperature: bool = False,
 ):
     """EGYETLEN logikai Gemini-hívás — gomb-szintű egyediség garantált.
 
@@ -6822,6 +6824,7 @@ def generate_text(
     `usage_sink`: hívó által adott szótár, amelybe a függvény a kimenetel
     gépi kódját (`status`), a modellt, a kísérletek számát, a késleltetést,
     a `finishReason`-t és a `usageMetadata` tokenszámait írja. Szöveget nem.
+    `omit_temperature=True`: a kérésben nincs `temperature` (lásd `_build_payload`).
     """
     def _sink(**values) -> None:
         if usage_sink is not None:
@@ -6860,7 +6863,8 @@ def generate_text(
         f"{truncation_message or 'default'}|{truncation_notice_mode}|"
         f"{incomplete_response_message or 'allow_partial'}"
     )[:12]
-    _extra = f"{model}|{effective_temperature}|{_sys_key}|{_brv}|{_tok}|{_trunc_key}"
+    _temp_key = "omit" if omit_temperature else effective_temperature
+    _extra = f"{model}|{_temp_key}|{_sys_key}|{_brv}|{_tok}|{_trunc_key}"
     if thinking_config:
         # Csak megadott beállításnál bővül, így a meglévő hívások kulcsa változatlan.
         _extra += "|th=" + json.dumps(thinking_config, sort_keys=True)
@@ -6928,6 +6932,7 @@ def generate_text(
             response_schema=response_schema,
             temperature=temperature,
             thinking_config=thinking_config,
+            omit_temperature=omit_temperature,
         )
 
         # log: BEFORE (kulcsforrás + auth még függőben)
