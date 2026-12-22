@@ -33,12 +33,27 @@ DEMO_CHOICES: tuple[str, ...] = (
     "hianyos_forras",
     DEMO_INVALID,
 )
-DEMO_CHOICE_LABELS: dict[str, str] = {
-    "megtartando": "Érdemes megtartani",
-    "merlegelendo": "Mérlegelendő",
-    "ellenorizendo": "Ellenőrizendő",
-    "hianyos_forras": "Hiányzó forrás",
-    DEMO_INVALID: "Technikai hiba (értelmezhetetlen válasz)",
+DEMO_DEFAULT = "merlegelendo"
+
+# A nézet szempontját bemutató minta (megfigyelés, kérdés). Nem állít
+# semmit az igéről, ezért versre sem hivatkozik.
+_VIEW_SAMPLES: dict[str, tuple[str, str]] = {
+    "scenes": (
+        "A Jelenetekben azt figyelem, mit láttat meg ez a mondat, és mennyit magyaráz hozzá.",
+        "Melyik mozdulatból értené meg a hallgató ugyanezt magyarázat nélkül?",
+    ),
+    "arc": (
+        "A Történetívben azt figyelem, mit tudunk meg ezen a ponton, és mi marad még nyitva.",
+        "Mi változna, ha ez a mondat egy jelenettel később hangzana el?",
+    ),
+    "grid": (
+        "A Képrácsban azt figyelem, miről ismerhető fel a kép ezen a helyen.",
+        "Melyik szó köti össze ezt a részt a kép többi előfordulásával?",
+    ),
+    "rehearsal": (
+        "A Halláspróbában azt figyelem, egyszeri hallásra kiderül-e, ki beszél és kiről.",
+        "Elhangzik-e a név, mielőtt a mondat visszautal rá?",
+    ),
 }
 
 
@@ -59,9 +74,10 @@ def demo_answer(request: MentorRequest, choice: str) -> dict[str, Any]:
     """Sémahelyes mintaválasz a kérés saját azonosítóival."""
     label = request.verses[0].label if request.verses else "kijelölt vers"
     sources = [request.verses[0].id] if request.verses else []
+    target = request.pieces[len(request.pieces) // 2].id
     answer: dict[str, Any] = {
         "allapot": choice,
-        "cel": request.target_id,
+        "cel": target,
         "forrasok": sources,
         "megfigyeles": "",
         "kerdes": None,
@@ -74,11 +90,9 @@ def demo_answer(request: MentorRequest, choice: str) -> dict[str, Any]:
             "Itt az elhangzó szöveg követi az igét."
         )
     elif choice == "merlegelendo":
-        answer["megfigyeles"] = (
-            f"A részlet egy értelmezést a szöveg állításaként mond ki. A {label} ezt így nem mondja, "
-            "de nem is mond ellent neki."
-        )
-        answer["kerdes"] = "Hogyan jeleznéd a hallgatónak, hogy itt a te értelmezésed szól?"
+        if request.intent != "variant":  # a mintaváltozat verset idéz
+            answer["forrasok"] = []
+        answer["megfigyeles"], answer["kerdes"] = _VIEW_SAMPLES.get(request.view, _VIEW_SAMPLES["scenes"])
     elif choice == "ellenorizendo":
         answer["megfigyeles"] = (
             f"A részlet erősebb kapcsolatot állít, mint amit a {label} alátámaszt. "
@@ -89,8 +103,8 @@ def demo_answer(request: MentorRequest, choice: str) -> dict[str, Any]:
     else:  # hianyos_forras
         answer["forrasok"] = []
         answer["megfigyeles"] = (
-            "A kiválasztott versekben nem találom azt, amire ez a részlet épül, ezért nem tudom összevetni. "
-            "Válaszd ki a hozzá tartozó verset, vagy töltsd be azt a szakaszt, ahonnan származik."
+            "Az átadott versekben nem találom azt, amire ez a részlet épül, ezért nem tudom összevetni. "
+            "Töltsd be azt a szakaszt, ahonnan származik."
         )
     if request.intent == "variant" and choice != "hianyos_forras" and request.verses:
         quoted = _first_sentence(request.verses[0].text)
@@ -114,7 +128,7 @@ def demo_generate_fn(request: MentorRequest, choice: str) -> Callable[..., str]:
 
 __all__ = [
     "DEMO_CHOICES",
-    "DEMO_CHOICE_LABELS",
+    "DEMO_DEFAULT",
     "DEMO_INVALID",
     "MENTOR_MODES",
     "MENTOR_MODE_DEMO",

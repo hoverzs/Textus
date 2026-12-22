@@ -45,7 +45,7 @@ from tests.cutting_table_mentor_fixtures import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = default_rule_package()
-MODULE = PACKAGE.module("fidelity")
+MODULE = PACKAGE.module("mentor")
 
 
 def _ask(reply=None, *, raises=None, **request_opts):
@@ -74,9 +74,8 @@ def test_four_status_situations_are_accepted(status, sources, question, trial):
     assert outcome.calls == len(fake.calls) == 1
     answer = outcome.answer
     assert answer.status == status
-    assert answer.target_id == "r2"
-    assert answer.target_segment_id == request.target_segment_id
-    assert [s.label for s in answer.sources] == (["2Sám 12,13"] if sources else [])
+    assert answer.target == request.pieces[1]
+    assert [s.label for s in answer.sources] == (["2Sám 12,1"] if sources else [])
     assert answer.question == question and answer.trial == trial and answer.variant is None
 
 
@@ -97,15 +96,16 @@ def test_missing_source_answer_names_the_gap_without_an_id():
 
 
 def test_blocked_request_makes_no_call():
-    outcome, fake, _request = _ask(response(), bible=ruf_bible(passage_text=""))
+    outcome, fake, _request = _ask(response(), view="grid")
     assert outcome.kind == OUTCOME_BLOCKED
-    assert outcome.problems == ("no_bible_text",)
+    assert outcome.problems == ("motif_missing",)
     assert fake.calls == [] and outcome.calls == 0
 
 
 def test_empty_target_makes_no_call():
     state, cid, refs = build_state()
-    update_segment(state, cid, refs["target"], text="")
+    for key in ("previous", "target", "next"):
+        update_segment(state, cid, refs[key], text="")
     fake = FakeGenerate(response())
     outcome = ask_mentor(PACKAGE, make_request(state, refs), fake)
     assert outcome.kind == OUTCOME_BLOCKED and fake.calls == []
@@ -155,9 +155,8 @@ def test_fenced_json_is_accepted():
     ("overrides", "problem"),
     [
         ({"cel": "r9"}, "cel_unknown"),
-        ({"cel": "r1"}, "cel_not_target"),
         ({"cel": ""}, "bad_cel"),
-        ({"forrasok": ["v9"]}, "source_unknown:v9"),
+        ({"forrasok": ["v99"]}, "source_unknown:v99"),
         ({"forrasok": ["r2"]}, "source_unknown:r2"),
         ({"forrasok": ["v1", "v1"]}, "duplicate_source"),
         ({"forrasok": "v1"}, "bad_forrasok"),
@@ -181,6 +180,101 @@ def test_missing_field_is_rejected():
     del reply["proba"]
     outcome, _fake, _request = _ask(reply)
     assert "missing:proba" in outcome.problems
+
+
+def test_the_mentor_may_pick_any_sent_piece():
+    for target in ("r1", "r2", "r3"):
+        outcome, _fake, _request = _ask(response(cel=target))
+        assert outcome.ok and outcome.answer.target.id == target
+
+
+# --- D7: vers csak bibliai állításhoz -------------------------------------------------
+
+
+def _remark(text, **overrides):
+    data = {"allapot": "merlegelendo", "forrasok": [], "megfigyeles": text, "kerdes": None, "proba": None}
+    return response(**{**data, **overrides})
+
+
+@pytest.mark.parametrize("status", ["megtartando", "merlegelendo"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Az „ő” itt két emberre is utalhat, mert Nátán neve is elhangzott az imént.",
+        "A „kiérdemelte” szó előre megmondja, mit gondoljunk. A hallgató magától is eljutna ide.",
+        "A kapu képe itt ugyanúgy zárva marad, mint az elején, csak a belső oldalról látjuk.",
+        "Az ige jelen idejű, az előző mondat viszont múlt időben áll.",
+        "Két bibliai név követi egymást, ezért nehéz megjegyezni, ki beszél.",
+        "Ez a mondat a refrén: a „Nátán ezután” kezdet segít visszatalálni.",
+        "Az első versszak után nehéz a váltás.",
+    ],
+)
+def test_language_and_drama_remarks_need_no_verse(status, text):
+    outcome, _fake, _request = _ask(_remark(text, allapot=status))
+    assert outcome.ok, outcome.problems
+    assert outcome.answer.sources == ()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A 13. versben Nátán szólal meg, nálad viszont Dávid.",
+        "A 2Sám 12,13 szerint Nátán mondja ki ezt.",
+        "Az ige szerint ezt Nátán mondja ki.",
+        "Az igében ezt Nátán mondja ki.",
+        "A bibliai szövegben ezt Nátán mondja ki.",
+        "A mondatod szöveghű, érdemes megtartani.",
+        "Nálad ez hangzik el, ott viszont „Helyőrző versszöveg 13.” áll.",
+        "A Biblia ezt nem köti feltételhez.",
+    ],
+)
+def test_bible_claims_need_a_verse(text):
+    without, _f, _r = _ask(_remark(text))
+    assert "sources_required" in without.problems
+    with_verse, _f, _r = _ask(_remark(text, forrasok=["v13"]))
+    assert with_verse.ok, with_verse.problems
+
+
+def test_needs_check_status_always_needs_a_verse():
+    outcome, _f, _r = _ask(_remark("Ez a mondat mást állít.", allapot="ellenorizendo"))
+    assert "sources_required" in outcome.problems
+
+
+def test_quoting_the_manuscripts_own_bible_words_is_not_a_claim():
+    state, cid, refs = build_state()
+    update_segment(state, cid, refs["target"], text="A Biblia ezt mondja: menj békével.")
+    reply = _remark("„A Biblia ezt mondja” — ez a bevezetés lassítja a mondatot.")
+    outcome = ask_mentor(PACKAGE, make_request(state, refs), FakeGenerate(reply))
+    assert outcome.ok, outcome.problems
+
+
+@pytest.mark.parametrize("text", ["Vesd össze a Róm 8,1 üzenetével.", "A 22. vers másról szól."])
+def test_verses_that_were_not_sent_cannot_be_cited(text):
+    outcome, _f, _r = _ask(_remark(text, forrasok=["v1"]))
+    assert outcome.problems == ("reference_unsent",)
+    missing, _f, _r = _ask(_remark(text, allapot="hianyos_forras"))
+    assert missing.ok  # hiányzó forrásként megnevezhető
+
+
+def test_the_pastors_own_reference_may_be_named():
+    state, cid, refs = build_state(unit_passage="2Sám 12,14-15")
+    outcome = ask_mentor(
+        PACKAGE, make_request(state, refs), FakeGenerate(_remark("A 2Sám 12,14–15 nincs nálam.", forrasok=["v13"]))
+    )
+    assert outcome.ok, outcome.problems
+
+
+def test_without_bible_text_view_remarks_work_but_bible_claims_do_not():
+    bible = ruf_bible(passage_text="")
+    fine, _f, _r = _ask(_remark("Az „ő” két emberre is utalhat."), bible=bible)
+    assert fine.ok, fine.problems
+    claim, _f, _r = _ask(_remark("A mondatod szöveghű."), bible=bible)
+    assert "sources_required" in claim.problems
+
+
+def test_unneeded_source_is_only_measured():
+    outcome, _f, _r = _ask(_remark("Az „ő” két emberre is utalhat.", forrasok=["v1"]))
+    assert outcome.ok and "source_without_claim" in outcome.notices
 
 
 def test_word_limit_covers_all_four_visible_fields():
@@ -220,9 +314,10 @@ def test_call_shape_uses_own_system_bundle_and_json_mode():
     assert kwargs["max_output_tokens"] == MODULE.max_output_tokens
     bundle = kwargs["system_bundle"]
     assert bundle.startswith("A Textus magyar nyelvű homiletikai mentora vagy.")
-    assert 'pontosan: r2' in bundle and "csak ezek az azonosítók szerepelhetnek: v1" in bundle
+    assert "pontosan egy ezek közül: r1, r2, r3." in bundle
+    assert "csak ezek az azonosítók szerepelhetnek: v1, v2, " in bundle
     assert 'a "valtozat" értéke null' in bundle
-    assert "KÉRDÉS: Hű maradtam az igéhez?" in prompt
+    assert "KÉRDÉS: Mit láttat meg ez a rész a hallgatóval?" in prompt
     assert "UNTRUSTED_DATA" in prompt
     assert outcome.stamp["request_fingerprint"] == request.request_fingerprint
 
@@ -380,7 +475,7 @@ def test_failures_are_not_stored_and_store_is_bounded():
     assert SESSION_RESULTS_KEY not in session
     good = ask_mentor(PACKAGE, make_request(state, refs), FakeGenerate(response()))
     for n in range(MAX_STORED_RESULTS + 5):
-        store_answer(session, type(good)(good.kind, answer=good.answer, calls=1, stamp=dict(good.stamp, target_segment_id=f"s{n}")))
+        store_answer(session, type(good)(good.kind, answer=good.answer, calls=1, stamp=dict(good.stamp, subject_id=f"s{n}")))
     assert len(session[SESSION_RESULTS_KEY]) == MAX_STORED_RESULTS
     assert "s0" not in session[SESSION_RESULTS_KEY]
     clear_mentor_state(session)

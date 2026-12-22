@@ -8,18 +8,15 @@ import json
 
 import pytest
 
-from cutting_table_data import update_segment
+from cutting_table_data import update_segment, update_unit
 from cutting_table_mentor_context import (
+    BIBLE_NOTES,
     MANUAL_TEXT_TRANSLATION_LABEL,
-    ROLE_AFTER,
-    ROLE_BEFORE,
-    ROLE_NEXT,
-    ROLE_PREVIOUS,
-    ROLE_TARGET,
     SOURCE_TYPE_USER_OVERRIDE,
     STALENESS_CURRENT,
     STALENESS_STALE,
     STALENESS_TEXT_CHANGED,
+    WHOLE_PASSAGE_MAX_VERSES,
     bible_input_from_snapshot,
     compare_stamp,
     count_words,
@@ -34,6 +31,7 @@ from tests.cutting_table_mentor_fixtures import (
     PREVIOUS_TEXT,
     PROBES,
     TARGET_TEXT,
+    build_sermon,
     build_state,
     current_copy,
     make_request,
@@ -41,56 +39,138 @@ from tests.cutting_table_mentor_fixtures import (
     ruf_bible,
 )
 
+VIEWS = ("scenes", "arc", "grid", "rehearsal")
+
+
+def _prompt(request) -> str:
+    module, question = default_rule_package().for_view(request.view)
+    return build_prompt(question, request, module)
+
 
 def _prompt_and_bundle(request) -> str:
     package = default_rule_package()
-    module = package.module("fidelity")
-    question = module.question("scripture_fidelity")
-    return build_prompt(question, request, module) + "\n" + build_system_bundle(package, module, request)
+    module, _question = package.for_view(request.view)
+    return _prompt(request) + "\n" + build_system_bundle(package, module, request)
 
 
-# --- alapeset -----------------------------------------------------------------
+def _view_request(state, refs, view, **opts):
+    if view == "grid":
+        opts.setdefault("motif_id", refs["motif"])
+    return make_request(state, refs, view=view, **opts)
 
 
-def test_default_request_has_target_neighbors_and_preselected_verse():
+# --- a négy nézet ---------------------------------------------------------------
+
+
+def test_scenes_view_sends_the_selected_outline_point():
     state, _cid, refs = build_state()
     request = make_request(state, refs)
     assert request.ok, request.block
-    assert [(p.id, p.role, p.text) for p in request.pieces] == [
-        ("r1", ROLE_PREVIOUS, PREVIOUS_TEXT),
-        ("r2", ROLE_TARGET, TARGET_TEXT),
-        ("r3", ROLE_NEXT, NEXT_TEXT),
+    assert [(p.id, p.place, p.text) for p in request.pieces] == [
+        ("r1", "1. vázlatpont, 1. jelenet", PREVIOUS_TEXT),
+        ("r2", "1. vázlatpont, 1. jelenet", TARGET_TEXT),
+        ("r3", "1. vázlatpont, 1. jelenet", NEXT_TEXT),
     ]
-    assert request.target_id == "r2"
-    # D3: a rövid szomszédok alapból bekerülnek, kikapcsolhatók.
-    assert request.previous.available and request.previous.default_included and request.previous.included
-    # A vázlatpont igehelye (2Sám 12,13) szerint előválasztva.
-    assert [(v.id, v.label) for v in request.verses] == [("v1", "2Sám 12,13")]
+    # A teljes betöltött szakasz átmegy, külön versválasztás nélkül.
+    assert [v.number for v in request.verses] == list(range(1, 14))
     assert request.translation_label == "RÚF 2014"
-    # D4: a fő gondolat alapból bent van.
-    assert request.main_idea == MAIN_IDEA
-    assert request.unit_passage == "2Sám 12,13"
+    assert request.author_lines == (
+        f"Az igehirdetés fő gondolata: {MAIN_IDEA}",
+        "1. vázlatpont igehelye: 2Sám 12,13",
+    )
+
+
+def test_scenes_view_does_not_send_the_other_outline_points_or_marks():
+    state, _cid, refs = build_sermon()
+    text = _prompt(make_request(state, refs))
+    assert "belülről nyílik" not in text
+    assert "Fordulat" not in text and "feszültsége" not in text and "motívum" not in text
+
+
+def test_arc_view_sends_the_whole_sermon_with_the_authors_marks():
+    state, _cid, refs = build_sermon()
+    request = _view_request(state, refs, "arc")
+    assert [p.place for p in request.pieces] == [
+        "1. vázlatpont, 1. jelenet",
+        "1. vázlatpont, 1. jelenet",
+        "1. vázlatpont, 1. jelenet",
+        "2. vázlatpont, 1. jelenet; a lelkész jelölése: Fordulat",
+        "2. vázlatpont, 1. jelenet; a lelkész jelölése: Örömhír",
+    ]
+    assert request.notes == (
+        "1. vázlatpont igehelye: 2Sám 12,13",
+        "1. vázlatpont, 1. jelenet szerepe: Feszültségteremtés, feszültsége: 4/5",
+        "2. vázlatpont, 1. jelenet szerepe: Hazaérkezés",
+    )
+
+
+def test_grid_view_sends_one_motif_with_places_and_marks():
+    state, _cid, refs = build_sermon()
+    request = _view_request(state, refs, "grid")
+    assert request.notes[:3] == (
+        "A vizsgált motívum: kapu",
+        "Előfordulás: 1. vázlatpont, 1. jelenet · Megjelenik",
+        "Előfordulás: 2. vázlatpont, 1. jelenet · Elmélyül",
+    )
+    assert len(request.pieces) == 5
+
+
+def test_rehearsal_view_sends_exactly_the_visible_text():
+    from cutting_table_style import reading_html
+
+    state, _cid, refs = build_sermon()
+    copy = current_copy(state)
+    for hidden, scene in ((frozenset(), ""), (frozenset({refs["image2"]}), ""), (frozenset({refs["next"]}), refs["scene"])):
+        request = _view_request(state, refs, "rehearsal", hidden_ids=hidden, scene_id=scene)
+        html, words, _hidden = reading_html(copy, scene_id=scene, hidden_ids=hidden)
+        assert [f"<p>{p.text}</p>" in html for p in request.pieces] == [True] * html.count("<p>")
+        assert sum(len(p.text.split()) for p in request.pieces) == words
+    # Az elrejtett kép sehonnan sem jut vissza, a szerzői adatok sem mennek.
+    request = _view_request(state, refs, "rehearsal", hidden_ids=frozenset({refs["image2"]}))
+    sent = _prompt(request)
+    assert "belülről nyílik" not in sent
+    assert request.author_lines == () and MAIN_IDEA not in sent and "Fordulat" not in sent
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_only_the_current_views_guidance_is_sent(view):
+    state, _cid, refs = build_sermon()
+    package = default_rule_package()
+    text = _prompt_and_bundle(_view_request(state, refs, view))
+    headings = {v: package.for_view(v)[1].guidance.splitlines()[0] for v in VIEWS}
+    assert len(set(headings.values())) == 4
+    assert [v for v in VIEWS if headings[v] in text] == [view]
+    assert "BIBLIAI HŰSÉG — minden nézetben" in text  # a hűség mindenhol ott van
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_acceptance_cases_are_never_sent(view):
+    state, _cid, refs = build_sermon()
+    package = default_rule_package()
+    text = _prompt_and_bundle(_view_request(state, refs, view))
+    for case in package.for_view(view)[0].cases:
+        assert case.input not in text and case.expected not in text
 
 
 def test_hedging_words_are_kept_verbatim():
     state, _cid, refs = build_state()
     request = make_request(state, refs)
-    target = next(p for p in request.pieces if p.role == ROLE_TARGET)
-    assert "talán" in target.text
-    assert target.text == TARGET_TEXT
+    assert "talán" in TARGET_TEXT and TARGET_TEXT in [p.text for p in request.pieces]
 
 
-def test_internal_ids_never_leave_the_machine():
-    state, cid, refs = build_state()
-    text = _prompt_and_bundle(make_request(state, refs))
-    for internal in ("SEGUUID", "SCENEUUID", "COPYUUID", cid, refs["target"], refs["unit"]):
+@pytest.mark.parametrize("view", VIEWS)
+def test_internal_ids_never_leave_the_machine(view):
+    state, cid, refs = build_sermon()
+    text = _prompt_and_bundle(_view_request(state, refs, view))
+    assert "UUID" not in text
+    for internal in (cid, *refs.values()):
         assert internal not in text
 
 
 def test_building_does_not_modify_the_working_copy():
     state, _cid, refs = build_state(with_probes=True)
     before = copy_module.deepcopy(state)
-    request = make_request(state, refs, sentence_index=0)
+    request = make_request(state, refs, view="arc")
     _prompt_and_bundle(request)
     assert state == before
 
@@ -98,119 +178,42 @@ def test_building_does_not_modify_the_working_copy():
 # --- adatvédelem ---------------------------------------------------------------
 
 
-def test_private_and_unlisted_fields_never_reach_the_request():
+@pytest.mark.parametrize("view", VIEWS)
+def test_private_and_unlisted_fields_never_reach_the_request(view):
     state, _cid, refs = build_state(with_probes=True)
-    request = make_request(state, refs)
+    request = _view_request(state, refs, view)
     assert request.ok
-    text = _prompt_and_bundle(request)
-    dumped = json.dumps(dataclasses.asdict(request), ensure_ascii=False)
+    text = _prompt(request) + json.dumps(dataclasses.asdict(request), ensure_ascii=False)
     for name, probe in PROBES.items():
         assert probe.split()[0] not in text, name
-        assert probe.split()[0] not in dumped, name
+    assert "Elképzelt részlet" not in text  # az eredetjelölés sem megy ki
 
 
-def test_source_note_is_used_only_locally_for_verse_preselection():
+def test_source_note_only_selects_verses_locally():
     state, cid, refs = build_state(unit_passage="")
-    update_segment(state, cid, refs["target"], source_note="2Sám 12,7")
-    request = make_request(state, refs)
-    assert [v.label for v in request.verses] == ["2Sám 12,7"]
-    # A jegyzet maga nem megy ki: egyedi szöveggel ellenőrizve.
-    update_segment(state, cid, refs["target"], source_note="2Sám 12,7 Kovács-féle beszélgetés")
-    request = make_request(state, refs)
+    update_segment(state, cid, refs["target"], source_note="Zsolt 119,7 Kovács-féle beszélgetés")
+    update_segment(state, cid, refs["next"], source_note="Zsolt 119,9")
+    long = ruf_bible(reference="Zsolt 119", fetched_reference="Zsolt 119", passage_text=placeholder_passage(60))
+    request = make_request(state, refs, bible=long)
+    assert [v.number for v in request.verses] == [9]
     assert "Kovács" not in _prompt_and_bundle(request)
 
 
-def test_origin_category_is_sent_only_when_switched_on_d5():
-    state, cid, refs = build_state(with_probes=True)
-    update_segment(state, cid, refs["target"], origin="inference")
-    request = make_request(state, refs)
-    assert request.origin_available and not request.origin_included
-    assert all(p.origin_label == "" for p in request.pieces)
-    assert "eredete a lelkész jelölése szerint" not in _prompt_and_bundle(request)
-
-    switched = make_request(state, refs, include_origin=True)
-    assert switched.origin_included
-    target = next(p for p in switched.pieces if p.role == ROLE_TARGET)
-    assert target.origin_label == "Következtetés"
-    text = _prompt_and_bundle(switched)
-    assert "Következtetés" in text
-    # A szabad szöveges forráshely és a megjegyzés ekkor sem megy ki.
-    for name in ("source_note", "private_note"):
-        assert PROBES[name].split()[0] not in text
-    # Az eredet bekapcsolása a küldött anyag része: a lenyomat változik.
-    assert switched.text_fingerprint != request.text_fingerprint
-
-
-def test_origin_toggle_is_offered_only_when_a_sent_piece_has_origin():
+def test_main_idea_is_optional_data():
     state, _cid, refs = build_state()
-    request = make_request(state, refs, include_origin=True)
-    assert not request.origin_available and not request.origin_included
+    request = make_request(state, refs, main_idea="")
+    assert request.main_idea == "" and "fő gondolata" not in _prompt(request)
 
 
-def test_module_without_origin_field_never_sends_it():
-    state, cid, refs = build_state()
-    update_segment(state, cid, refs["target"], origin="inference")
-    package = default_rule_package()
-    module = package.module("fidelity")
-    question = module.question("scripture_fidelity")
-    narrowed_q = dataclasses.replace(question, fields=question.fields - {"segment.origin"})
-    narrowed = dataclasses.replace(package, modules={"fidelity": dataclasses.replace(module, questions=(narrowed_q,))})
-    request = make_request(state, refs, package=narrowed, include_origin=True)
-    assert not request.origin_available
-    assert all(p.origin_label == "" for p in request.pieces)
-
-
-def test_main_idea_can_be_switched_off_and_key_sentence_is_never_sent():
-    state, _cid, refs = build_state(with_probes=True)
-    request = make_request(state, refs, include_main_idea=False)
-    assert request.main_idea == ""
-    assert request.main_idea_available
-    assert MAIN_IDEA not in _prompt_and_bundle(request)
-    assert PROBES["key_sentence"] not in _prompt_and_bundle(request)
-
-
-# --- szomszédok és mondatválasztás ----------------------------------------------
-
-
-def test_long_neighbor_is_offered_but_not_included_by_default():
-    state, cid, refs = build_state()
-    update_segment(state, cid, refs["previous"], text=" ".join(["szó"] * 81))
-    request = make_request(state, refs)
-    assert request.previous.available and not request.previous.default_included
-    assert [p.role for p in request.pieces] == [ROLE_TARGET, ROLE_NEXT]
-    forced = make_request(state, refs, include_previous=True)
-    assert [p.role for p in forced.pieces] == [ROLE_PREVIOUS, ROLE_TARGET, ROLE_NEXT]
-
-
-def test_neighbors_can_be_switched_off():
-    state, _cid, refs = build_state()
-    request = make_request(state, refs, include_previous=False, include_next=False)
-    assert [(p.id, p.role) for p in request.pieces] == [("r1", ROLE_TARGET)]
-    assert request.target_id == "r1"
-
-
-def test_excluded_neighbor_is_not_available():
+def test_excluded_and_empty_segments_are_not_sent():
     state, cid, refs = build_state()
     update_segment(state, cid, refs["previous"], include=False)
+    update_segment(state, cid, refs["next"], text="  ")
     request = make_request(state, refs)
-    assert not request.previous.available
-    assert PREVIOUS_TEXT not in _prompt_and_bundle(request)
+    assert [(p.id, p.text) for p in request.pieces] == [("r1", TARGET_TEXT)]
 
 
-def test_sentence_picker_narrows_the_target_and_keeps_the_rest_as_context():
-    state, cid, refs = build_state()
-    text = "Dávid hallgat. Aztán megszólal: vétkeztem. Nátán felel neki."
-    update_segment(state, cid, refs["target"], text=text)
-    request = make_request(state, refs, sentence_index=1, include_previous=False, include_next=False)
-    assert request.sentences == ("Dávid hallgat.", "Aztán megszólal: vétkeztem.", "Nátán felel neki.")
-    assert [(p.role, p.text) for p in request.pieces] == [
-        (ROLE_BEFORE, "Dávid hallgat."),
-        (ROLE_TARGET, "Aztán megszólal: vétkeztem."),
-        (ROLE_AFTER, "Nátán felel neki."),
-    ]
-    assert request.target_id == "r2"
-    invalid = make_request(state, refs, sentence_index=7)
-    assert invalid.block.code == "sentence_invalid"
+# --- szövegsegédek --------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -233,41 +236,28 @@ def test_word_count_ignores_punctuation_only_tokens():
 # --- bibliai szöveg ---------------------------------------------------------------
 
 
-def test_explicit_verse_selection_overrides_preselection():
-    state, _cid, refs = build_state()
-    request = make_request(state, refs, verse_numbers=(13, 7, 99))
-    assert [(v.id, v.number) for v in request.verses] == [("v1", 7), ("v2", 13)]
-    assert sum(o.selected for o in request.verse_options) == 2
+def test_long_passage_sends_only_the_referenced_verses():
+    state, _cid, refs = build_state(unit_passage="Zsolt 119,33-35")
+    size = WHOLE_PASSAGE_MAX_VERSES + 1
+    long = ruf_bible(reference="Zsolt 119", fetched_reference="Zsolt 119", passage_text=placeholder_passage(size))
+    assert [v.number for v in make_request(state, refs, bible=long).verses] == [33, 34, 35]
 
 
 def test_unit_passage_outside_loaded_text_is_reported_locally():
     state, _cid, refs = build_state(unit_passage="2Sám 12,14-15")
     request = make_request(state, refs)
-    assert request.missing_preselected == ("2Sám 12,14", "2Sám 12,15")
-    # A 13 versből álló szakasz egészében előválasztható.
+    assert request.missing_references == ("2Sám 12,14", "2Sám 12,15")
     assert len(request.verses) == 13
-
-
-def test_long_passage_without_reference_needs_manual_selection():
-    state, _cid, refs = build_state(unit_passage="")
-    bible = ruf_bible(reference="Zsolt 119", fetched_reference="Zsolt 119", passage_text=placeholder_passage(40))
-    request = make_request(state, refs, bible=bible)
-    assert request.block.code == "no_verses_selected"
-    assert len(request.verse_options) == 40
 
 
 def test_manual_text_is_not_labelled_as_ruf():
     state, _cid, refs = build_state()
     bible = ruf_bible(source_type=SOURCE_TYPE_USER_OVERRIDE, fetched_reference="Mk 2,1-12")
     request = make_request(state, refs, bible=bible)
-    assert request.ok  # kézi szövegnél nincs igehely-egyeztetés
+    assert request.ok and request.verses  # kézi szövegnél nincs igehely-egyeztetés
     assert request.is_manual_text
     assert request.translation_label == MANUAL_TEXT_TRANSLATION_LABEL
-    assert "RÚF" not in build_prompt(
-        default_rule_package().module("fidelity").question("scripture_fidelity"),
-        request,
-        default_rule_package().module("fidelity"),
-    )
+    assert "RÚF" not in _prompt(request)
 
 
 @pytest.mark.parametrize(
@@ -278,44 +268,58 @@ def test_manual_text_is_not_labelled_as_ruf():
         ({"reference": "2Sám 12,26-13,5", "fetched_reference": "2Sám 12,26-13,5"}, "multi_chapter"),
         ({"passage_text": "1. Egy.\n2. Kettő.\n1. Újra egy."}, "multi_chapter"),
         ({"passage_text": "Szöveg versszámok nélkül.\nMásodik sor."}, "no_numbered_verses"),
+        (
+            {"reference": "Zsolt 119", "fetched_reference": "Zsolt 119", "passage_text": placeholder_passage(60)},
+            "no_verses_selected",
+        ),
     ],
 )
-def test_bible_problems_block_the_request_locally(bible_overrides, code):
-    state, _cid, refs = build_state()
+def test_without_usable_bible_text_the_mentor_still_answers_the_view(bible_overrides, code):
+    state, _cid, refs = build_state(unit_passage="")
     request = make_request(state, refs, bible=ruf_bible(**bible_overrides))
-    assert not request.ok
-    assert request.block.code == code
-    assert request.block.message
+    assert request.ok and request.verses == ()
+    assert request.bible_note == BIBLE_NOTES[code]
+    text = _prompt_and_bundle(request)
+    assert "nem került át vers" in text and "bibliai állítást ne tegyél" in text
+    assert "Szöveg versszámok nélkül" not in text
 
 
 @pytest.mark.parametrize(
-    ("mutate", "code"),
+    ("view", "opts", "code"),
     [
-        (lambda state, cid, refs: update_segment(state, cid, refs["target"], text="   "), "target_empty"),
-        (lambda state, cid, refs: update_segment(state, cid, refs["target"], include=False), "target_excluded"),
-        (lambda state, cid, refs: refs.update(target="NINCS_ILYEN"), "target_missing"),
+        ("scenes", {"unit_id": "NINCS"}, "unit_empty"),
+        ("arc", {}, "sermon_empty"),
+        ("grid", {"motif_id": ""}, "motif_missing"),
+        ("rehearsal", {}, "rehearsal_empty"),
+        ("konyha", {}, "module_unavailable"),
     ],
 )
-def test_target_problems_block_the_request_locally(mutate, code):
+def test_nothing_to_read_blocks_the_request_locally(view, opts, code):
     state, cid, refs = build_state()
-    mutate(state, cid, refs)
-    request = make_request(state, refs)
-    assert request.block.code == code
+    for key in ("previous", "target", "next"):
+        update_segment(state, cid, refs[key], text="")
+    request = make_request(state, refs, view=view, **opts)
+    assert request.block.code == code and request.block.message
 
 
-def test_unknown_question_view_and_intent_are_blocked():
+def test_motif_without_spoken_text_is_blocked():
+    state, cid, refs = build_sermon()
+    for key in ("previous", "target", "next", "image2", "last"):
+        update_segment(state, cid, refs[key], text="")
+    assert _view_request(state, refs, "grid").block.code == "motif_empty"
+
+
+def test_unknown_intent_is_blocked():
     state, _cid, refs = build_state()
-    assert make_request(state, refs, question_id="nincs").block.code == "question_unknown"
     assert make_request(state, refs, intent="rewrite_everything").block.code == "intent_unknown"
 
 
 def test_oversized_context_is_blocked_not_clipped():
     state, _cid, refs = build_state()
     package = default_rule_package()
-    small = dataclasses.replace(package.module("fidelity"), max_context_chars=500)
-    package = dataclasses.replace(package, modules={"fidelity": small})
-    request = make_request(state, refs, package=package, verse_numbers=tuple(range(1, 14)))
-    assert request.block.code == "too_large"
+    small = dataclasses.replace(package.module("mentor"), max_context_chars=500)
+    package = dataclasses.replace(package, modules={"mentor": small})
+    assert make_request(state, refs, package=package).block.code == "too_large"
 
 
 def test_verse_parser_matches_the_bible_text_ui():
@@ -348,21 +352,27 @@ def test_bible_input_from_snapshot_reads_only_the_needed_keys():
 
 def test_staleness_rules():
     state, cid, refs = build_state()
-    first = make_request(state, refs)
-    stamp = first.stamp()
+    stamp = make_request(state, refs).stamp()
     assert compare_stamp(stamp, make_request(state, refs)) == STALENESS_CURRENT
-    # A szándék változása nem teszi elavulttá a megfigyelést.
-    assert compare_stamp(stamp, make_request(state, refs, intent="variant")) == STALENESS_CURRENT
     # Fordítás- vagy forrásváltás: a régi válasz nem jelenhet meg (E16).
     assert compare_stamp(stamp, make_request(state, refs, bible=ruf_bible(translation="Károli"))) == STALENESS_STALE
-    assert compare_stamp(stamp, make_request(state, refs, verse_numbers=(12,))) == STALENESS_STALE
-    # A szöveg szerkesztése: korábbi változathoz tartozik.
-    update_segment(state, cid, refs["target"], text=TARGET_TEXT + " Ez új.")
+    shorter = ruf_bible(passage_text=placeholder_passage(12))
+    assert compare_stamp(stamp, make_request(state, refs, bible=shorter)) == STALENESS_STALE
+    # Másik nézet vagy vázlatpont válasza sem jelenhet meg.
+    assert compare_stamp(stamp, make_request(state, refs, view="arc")) == STALENESS_STALE
+    # A szöveg vagy a szerzői adat szerkesztése: korábbi változathoz tartozik.
+    update_unit(state, cid, refs["unit"], passage="2Sám 12,7")
     assert compare_stamp(stamp, make_request(state, refs)) == STALENESS_TEXT_CHANGED
     # Más munkapéldány vagy hiányzó tárolt adat.
-    other = dict(stamp, copy_id="MASIK")
-    assert compare_stamp(other, make_request(state, refs)) == STALENESS_STALE
+    assert compare_stamp(dict(stamp, copy_id="MASIK"), make_request(state, refs)) == STALENESS_STALE
     assert compare_stamp(None, make_request(state, refs)) == STALENESS_STALE
+
+
+def test_hiding_an_image_drops_the_previous_rehearsal_answer():
+    state, _cid, refs = build_sermon()
+    stamp = _view_request(state, refs, "rehearsal").stamp()
+    hidden = _view_request(state, refs, "rehearsal", hidden_ids=frozenset({refs["image2"]}))
+    assert compare_stamp(stamp, hidden) == STALENESS_STALE
 
 
 def test_stamp_contains_no_text():

@@ -1,6 +1,6 @@
 """Vágóasztal — homiletikai mentor: a látható szöveg helyi ellenőrzése.
 
-Három, egymástól független kérdésre felel, hálózat és Streamlit nélkül:
+Öt, egymástól független kérdésre felel, hálózat és Streamlit nélkül:
 
 1. **Bibliai idézet.** Az idézőjeles részlet fajtáját az dönti el, hol
    találhatók meg a szavai. Bibliai idézetnél pontos egyezés kell; a
@@ -12,6 +12,11 @@ Három, egymástól független kérdésre felel, hálózat és Streamlit nélkü
    kizárólag az adott kérés megfeleltetése oldja fel (``v2`` → a kérésben
    v2 alatt küldött vers száma, soha nem „2. vers”). Ismeretlen vagy nem
    feloldható azonosító esetén a válasz nem jelenhet meg.
+4. **Igehely.** A mentor csak átadott versre hivatkozhat. Át nem adott
+   igehelyet kizárólag hiányzó forrásként nevezhet meg.
+5. **Bibliai állítás (D7).** ``makes_bible_claim``: a válasz a bibliai
+   szövegről állít-e valamit. Ha igen, a motor versazonosítót kér hozzá;
+   nyelvi vagy szerkesztési észrevételhez nem.
 
 A modul nem dönt szakmai állapotról, és nem írja át a mentor állítását.
 Idézőjelek közé soha nem nyúl. A kimenete kód, szöveget nem naplóz:
@@ -30,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cutting_table_mentor_context import MentorRequest, VersePiece, sentence_spans
-from cutting_table_mentor_rules import VISIBLE_TEXT_FIELDS
+from cutting_table_mentor_rules import STATUS_MISSING_SOURCE, VISIBLE_TEXT_FIELDS
 
 # Elutasítás
 QUOTE_ALTERED = "quote_altered"  # megváltoztatott bibliai idézet
@@ -41,6 +46,7 @@ QUOTE_NEGATION_CUT = "quote_negation_cut"  # a kivágás tagadószót tüntet el
 LITERAL_CLAIM = "literal_claim_unverified"  # nem igazolható szó szerinti egyezés
 ID_UNKNOWN = "id_unknown_in_text"  # a kérésben nem szereplő azonosító
 ID_UNRESOLVED = "id_unresolved"  # biztonsággal nem feloldható azonosító
+REFERENCE_UNSENT = "reference_unsent"  # hivatkozás át nem adott igehelyre
 TEXT_PROBLEMS: frozenset[str] = frozenset(
     {
         QUOTE_ALTERED,
@@ -51,6 +57,7 @@ TEXT_PROBLEMS: frozenset[str] = frozenset(
         LITERAL_CLAIM,
         ID_UNKNOWN,
         ID_UNRESOLVED,
+        REFERENCE_UNSENT,
     }
 )
 
@@ -58,6 +65,7 @@ TEXT_PROBLEMS: frozenset[str] = frozenset(
 ID_RESOLVED = "id_resolved"  # azonosító maradt a szövegben, a kérés alapján feloldva
 MANUSCRIPT_INEXACT = "manuscript_quote_inexact"  # a kézirat szavai kissé eltérő alakban
 QUOTE_UNBALANCED = "quote_unbalanced"  # páratlan idézőjel
+SOURCE_WITHOUT_CLAIM = "source_without_claim"  # vers olyan válaszhoz, amely nem hivatkozik az igére
 
 # A hasonlóság alapú vizsgálat határai (mérés: technikai terv, 3. pont).
 SIMILARITY_THRESHOLD = 0.75
@@ -220,6 +228,10 @@ def _attached_verses(text: str, end: int, request: MentorRequest) -> set[int] | 
     if ids and all(i in by_id for i in ids):
         numbers = [by_id[i] for i in ids]
         return set(range(min(numbers), max(numbers) + 1)) if re.search(r"\d\s*[-–]\s*v", inner) else set(numbers)
+    return _reference_numbers(inner, request)
+
+
+def _reference_numbers(inner: str, request: MentorRequest) -> set[int] | None:
     match = _CHAPTER_VERSE_RE.search(inner)
     if match:
         a, b = int(match["a"]), int(match["b"] or match["a"])
@@ -405,7 +417,9 @@ def _number_list(numbers: Sequence[int]) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " és " + parts[-1]
 
 
-def _resolve_plain(text: str, request: MentorRequest, own_words: frozenset[str]) -> tuple[str, list[str], int]:
+def _resolve_plain(
+    text: str, request: MentorRequest, own_words: frozenset[str], target_id: str
+) -> tuple[str, list[str], int]:
     """Idézőjelen kívüli szövegrész azonosítóinak feloldása."""
     numbers = {v.id: v.number for v in request.verses}
     problems: list[str] = []
@@ -424,12 +438,12 @@ def _resolve_plain(text: str, request: MentorRequest, own_words: frozenset[str])
         if own_words & set(ids):
             # A kéziratban is áll ilyen jelölés: nem tudható, melyikről van szó.
             return fail(ID_UNRESOLVED)
-        if ids == [request.target_id] and not suffix and not marker and noun.strip().startswith(
+        if ids == [target_id] and not suffix and not marker and noun.strip().startswith(
             ("mondat", "részlet", "szöveg")
         ):
             resolved += 1
             lead = ("A " if article.startswith("A") else "a ") if article else ""
-            return f"{lead}kijelölt{noun}"
+            return f"{lead}vizsgált{noun}"
         if not all(i in numbers or i in request.piece_ids for i in ids):
             return fail(ID_UNKNOWN)
         if not all(i in numbers for i in ids):
@@ -478,7 +492,7 @@ def _pieces_of(text: str, quotes: Sequence[QuoteSpan]) -> Iterator[tuple[int, in
     yield position, len(text), False
 
 
-def resolve_ids(text: str, request: MentorRequest) -> tuple[str, list[str], int]:
+def resolve_ids(text: str, request: MentorRequest, target_id: str = "") -> tuple[str, list[str], int]:
     """(megjeleníthető szöveg, hibakódok, feloldott jelölések száma).
 
     Az idézőjeles részek betűre változatlanok maradnak. Ha egy azonosító a
@@ -498,11 +512,86 @@ def resolve_ids(text: str, request: MentorRequest) -> tuple[str, list[str], int]
                 problems.append(ID_UNRESOLVED if set(ids) <= known else ID_UNKNOWN)
             out.append(part)
             continue
-        new, found, resolved = _resolve_plain(part, request, own_words)
+        new, found, resolved = _resolve_plain(part, request, own_words, target_id)
         out.append(new)
         problems += found
         count += resolved
     return "".join(out), problems, count
+
+
+# ---------------------------------------------------------------------------
+# Igehelyek és bibliai állítás
+# ---------------------------------------------------------------------------
+
+# „2Sám 12,13”, „Mk 2,1–12”; illetve „a 13. vers”, „a 6–8. versben”
+_PLAIN_REFERENCE_RE = re.compile(
+    r"\b(?:\d\s?)?[A-ZÁÉÍÓÖŐÚÜŰ][a-záéíóöőúüű]{1,14}\.?\s?\d+\s*[,:]\s*\d+(?:\s*[-–]\s*\d+)?"
+    r"|\b\d+\.(?:\s*[-–]\s*\d+\.)?\s*vers(?!eny|szak|láb|sor)"
+)
+# Csak egyértelmű alakok: az „ige” szófajként is előfordul nyelvi észrevételben.
+_BIBLE_CLAIM_RE = re.compile(
+    r"\bbibli(?:a|á\w*)\b|\bszentírás\w*|\bszöveghű\w*|\bevangélist\w*|\btextus\w*|"
+    r"\bigehely\w*|\bigeszakasz\w*|\bigerész\w*|\bigevers\w*|"
+    r"\bbibliai\s+(?:szöveg|szakasz|elbeszél|történet|szerző|beszámoló|vers|ige|leírás|alap)\w*|"
+    r"\bigé(?:ben|hez)\b|\bige\s+(?:szerint|szöveg\w*|szava\w*|azt|ezt|nem|itt|maga|csak|is)\b|"
+    r"\b(?:átadott|megadott|betöltött)\s+vers\w*",
+    re.IGNORECASE,
+)
+
+
+def _outside_quotes(text: str) -> str:
+    quotes, _ = find_quotes(text)
+    return " ".join(text[a:b] for a, b, inside in _pieces_of(text, quotes) if not inside)
+
+
+_NAMED_AS_MISSING_RE = re.compile(r"szükség|hiány|\bnincs|\bnem\s+(?:kap|lát|ker|áll)", re.IGNORECASE)
+
+
+def _unsent_reference(text: str, request: MentorRequest) -> bool:
+    """Az idézőjeleken kívül át nem adott igehelyre hivatkozik-e. A lelkész
+    saját szövegében vagy adatai közt szereplő igehely, illetve a kifejezetten
+    hiányzóként megnevezett vers nem hiba."""
+    sent = {v.number for v in request.verses}
+    own = "|".join([*(p.text for p in request.pieces), *request.author_lines, request.passage_reference])
+    own = re.sub(r"\s+", "", own).replace("–", "-").casefold()
+    plain = _outside_quotes(text)
+    for a, b in sentence_spans(plain):
+        sentence = plain[a:b]
+        if _NAMED_AS_MISSING_RE.search(sentence):
+            continue
+        for match in _PLAIN_REFERENCE_RE.finditer(sentence):
+            numbers = _reference_numbers(match.group(0), request)
+            if numbers and numbers <= sent:
+                continue
+            if re.sub(r"\s+", "", match.group(0)).replace("–", "-").casefold() not in own:
+                return True
+    return False
+
+
+def makes_bible_claim(answer: Mapping[str, Any], request: MentorRequest) -> bool:
+    """A válasz a bibliai szövegről állít-e valamit: megnevezi, versre
+    hivatkozik, vagy olyat idéz, ami csak az átadott versekben áll.
+
+    A lelkész szövegéből vett idézet önmagában nem számít. A vizsgálat
+    szándékosan szűk: inkább átenged egy burkolt utalást, mint hogy egy
+    nyelvi észrevételhez igehelyet követeljen."""
+    pieces = [p.text for p in request.pieces]
+    verses = _verse_texts(request.verses)
+    for name in VISIBLE_TEXT_FIELDS:
+        text = answer.get(name)
+        if not isinstance(text, str):
+            continue
+        plain = _outside_quotes(text)
+        if _BIBLE_CLAIM_RE.search(plain) or _PLAIN_REFERENCE_RE.search(plain):
+            return True
+        if any(i in request.verse_ids for i in _ID_RE.findall(plain)):
+            return True
+        for span in find_quotes(text)[0]:
+            if len(tokens(span.text)) < 2 or any(_match(span.text, t) for t in pieces):
+                continue
+            if _best_match(span.text, verses) == "exact":
+                return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -528,13 +617,21 @@ def review_visible_text(answer: Mapping[str, Any], request: MentorRequest) -> Te
             problem, notice = _check_quote(text, span, request)
             problems += [problem] if problem else []
             notices += [notice] if notice else []
+        if (
+            status != STATUS_MISSING_SOURCE
+            and QUOTE_UNSENT_VERSE not in problems
+            and _unsent_reference(text, request)
+        ):
+            problems.append(REFERENCE_UNSENT)
         for a, b in sentence_spans(text):
             if _literal_claim_fails(name, text[a:b], status, request):
                 problems.append(LITERAL_CLAIM)
-        resolved_text, found, count = resolve_ids(text, request)
+        resolved_text, found, count = resolve_ids(text, request, str(answer.get("cel") or ""))
         problems += found
         notices += [ID_RESOLVED] * count
         texts[name] = resolved_text
+    if answer.get("forrasok") and not makes_bible_claim(answer, request):
+        notices.append(SOURCE_WITHOUT_CLAIM)
     return TextReview(tuple(dict.fromkeys(problems)), tuple(notices), texts)
 
 
@@ -550,12 +647,15 @@ __all__ = [
     "QUOTE_UNBALANCED",
     "QUOTE_UNSENT_VERSE",
     "QUOTE_WRONG_VERSE",
+    "REFERENCE_UNSENT",
     "SIMILARITY_MIN_WORDS",
     "SIMILARITY_THRESHOLD",
+    "SOURCE_WITHOUT_CLAIM",
     "TEXT_PROBLEMS",
     "QuoteSpan",
     "TextReview",
     "find_quotes",
+    "makes_bible_claim",
     "resolve_ids",
     "review_visible_text",
     "similarity",

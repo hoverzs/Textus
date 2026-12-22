@@ -1,0 +1,65 @@
+# Az egységes homiletikai Mentor.
+#
+# Egy modul, nézetenként egy kérdéssel. A bibliai hűség (06. modul) a
+# rules.md-ben él, és minden kérésbe bekerül; a nézet szempontja (01–05.
+# modul kivonata) a questions/<id>.md fájlban, és csak az aktuális nézeté megy.
+
+id = "mentor"
+version = "0.1.0"
+title = "Homiletikai mentor"
+source_document = "Textus_Homiletikai_mentor_v01 · 01–06. modul · 0.1 + bizonyossági és nyelvi kiegészítés · 0.1"
+
+model_tier = "standard"
+
+# A négy látható szövegmező (megfigyeles, kerdes, proba, valtozat) együtt.
+visible_word_limit = 100
+# A kért szövegváltozat legfeljebb ennyi mondat (a felület jelenleg nem kér).
+max_variant_sentences = 2
+# D7 (2026-12-22): ennyi versazonosító kell, ha a válasz bibliai állítást
+# tesz vagy a szöveghűséget minősíti. Más észrevételhez nem kell.
+min_sources_for_bible_claim = 1
+
+# Az adatblokkok felső határa karakterben (egy teljes beszéd és a szakasz).
+# Túllépésnél helyi üzenet, nincs csendes csonkolás.
+max_context_chars = 30000
+max_output_tokens = 2048
+thinking_budget = 1024
+temperature = 0.2
+
+# `fields`: a kódban rögzített fehérlista szűkítése nézetenként.
+
+[[questions]]
+id = "scenes"
+label = "Mit láttat meg ez a rész a hallgatóval?"
+help = "Egy vázlatpont elmondandó szövege: képek, nézőpont, megszólítás."
+views = ["scenes"]
+scope = "unit"
+intents = ["observation", "variant"]
+fields = ["segment.text", "unit.passage", "sermon.main_idea", "bible.verses"]
+
+[[questions]]
+id = "arc"
+label = "Hogyan jut el a hallgató az elejétől a végéig?"
+help = "A teljes elmondandó szöveg, a jelenetek szerepe és feszültsége, a Fordulat és az Örömhír jelölése."
+views = ["arc"]
+scope = "sermon"
+intents = ["observation", "variant"]
+fields = ["segment.text", "segment.marks", "scene.role", "scene.tension", "unit.passage", "sermon.main_idea", "bible.verses"]
+
+[[questions]]
+id = "grid"
+label = "Felismerhető-e ez a kép, amikor visszatér, és mit ad hozzá?"
+help = "A kiemelt motívum előfordulásaihoz tartozó szöveg és a jelölések."
+views = ["grid"]
+scope = "motif"
+intents = ["observation", "variant"]
+fields = ["segment.text", "motif.name", "motif.marks", "unit.passage", "sermon.main_idea", "bible.verses"]
+
+[[questions]]
+id = "rehearsal"
+label = "Követhető-e ez annak, aki csak egyszer hallja?"
+help = "Csak az éppen látható próbaszöveg."
+views = ["rehearsal"]
+scope = "rehearsal"
+intents = ["observation", "variant"]
+fields = ["segment.text", "bible.verses"]

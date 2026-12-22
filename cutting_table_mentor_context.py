@@ -5,11 +5,11 @@ A kontextusépítő a munkapéldányból és a projekt bibliai szövegéből
 Streamlitet, nem hív MI-t, nem ír a munkapéldányba vagy a munkamenetbe.
 
 Adatvédelmi alapelv: a kérésbe kerülő értékeket a kód **mezőnként, név
-szerint** olvassa ki (``FIELD_CATALOG``), és csak akkor, ha a választott
-kérdés ``fields`` listája engedi. Soha nem másol át szótárt egészben, így
+szerint** olvassa ki (``FIELD_CATALOG``), és csak akkor, ha az aktuális
+nézet ``fields`` listája engedi. Soha nem másol át szótárt egészben, így
 egy későbbi új mező sem kerülhet ki véletlenül. A ``source_note`` mezőt
-kizárólag helyben, igehely-értelmezésre használja (versek előválasztása);
-a szövege nem kerül a kérésbe.
+kizárólag helyben, igehely-értelmezésre használja (hosszú szakasznál a
+versek kiválasztása); a szövege nem kerül a kérésbe.
 
 Közös működés (minden modulnak ugyanaz):
 - rövid, kérésen belüli azonosítók: ``r1…`` (elhangzó szöveg), ``v1…``
@@ -18,8 +18,12 @@ Közös működés (minden modulnak ugyanaz):
   vissza egy rövid magyar üzenettel, és a motor nem hív modellt;
 - lenyomatok a válasz elavulásának megítéléséhez.
 
-Hatókörönként külön építő van (``_SCOPE_BUILDERS``). Egy új szakmai modul
-új hatókörrel bővítheti ezt a táblát; a közös logika nem változik.
+Az előnézet ugyanabból az adatból készül, mint a prompt: a részletek
+``place`` címkéje, az ``author_lines`` sorai és a versek szó szerint
+azok, amelyek kimennek.
+
+Nézetenként egy hatókör van (``_SCOPE_BUILDERS``): egy vázlatpont, a
+teljes beszéd, egy motívum útja, vagy a Halláspróba látható szövege.
 """
 
 from __future__ import annotations
@@ -27,13 +31,19 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping
 
-from cutting_table_data import SEGMENT_ORIGIN_LABELS, segments_for_scene
+from cutting_table_data import (
+    MOTIF_DEVELOPMENT_LABELS,
+    TENSION_LEVELS,
+    motif_track,
+    ordered_segments,
+    scene_role_label,
+    scenes_for_unit,
+)
 from cutting_table_mentor_rules import (
     INTENT_OBSERVATION,
-    MentorModule,
     MentorQuestion,
     RulePackage,
 )
@@ -50,25 +60,11 @@ _VERSE_LINE_RE = re.compile(r"^(\d{1,3})(?:\.\s*|\s+)?(\D.*)$")
 
 MANUAL_TEXT_TRANSLATION_LABEL = "kézi beillesztés, fordítás megnevezése nélkül"
 
-# D3: a szomszédos részlet alapból akkor kerül be, ha legfeljebb ennyi szó.
-NEIGHBOR_DEFAULT_MAX_WORDS = 80
-# Ha nincs igehely szerinti előválasztás, ekkora szakasz egészében
-# előválasztható.
-WHOLE_PASSAGE_PRESELECT_MAX_VERSES = 20
+# Eddig a betöltött szakasz egészében átmegy; hosszabbnál csak a
+# vázlatpontok és részletek igehelye szerinti versek.
+WHOLE_PASSAGE_MAX_VERSES = 40
 
-ROLE_PREVIOUS = "previous_segment"
-ROLE_BEFORE = "target_before"
-ROLE_TARGET = "target"
-ROLE_AFTER = "target_after"
-ROLE_NEXT = "next_segment"
-
-ROLE_LABELS: dict[str, str] = {
-    ROLE_PREVIOUS: "előző részlet, ugyanabban a jelenetben",
-    ROLE_BEFORE: "a célrészlet előtti szöveg ugyanabban a részletben",
-    ROLE_TARGET: "célrészlet",
-    ROLE_AFTER: "a célrészlet utáni szöveg ugyanabban a részletben",
-    ROLE_NEXT: "következő részlet, ugyanabban a jelenetben",
-}
+VIEW_REHEARSAL = "rehearsal"
 
 STALENESS_CURRENT = "current"
 STALENESS_TEXT_CHANGED = "text_changed"
@@ -76,30 +72,25 @@ STALENESS_STALE = "stale"
 
 # Helyi üzenetek (hívás nélkül).
 BLOCK_MESSAGES: dict[str, str] = {
-    "module_unavailable": "A mentor ezen része most nem érhető el.",
-    "question_unknown": "Ez a kérdés ebben a nézetben nem érhető el.",
-    "target_missing": "A kiválasztott részlet már nem található. Válassz másikat.",
-    "target_excluded": "Ez a részlet nincs a beszédbe szánva, ezért a mentor nem vizsgálja.",
-    "target_empty": "Ebben a részletben még nincs elmondható szöveg. Írj bele, vagy válassz másik részletet.",
-    "sentence_invalid": "A kiválasztott mondat már nem található. Válaszd ki újra.",
-    "intent_unknown": "Ez a kérés ennél a kérdésnél nem választható.",
-    "no_bible_text": "Ehhez a kérdéshez bibliai szöveg kell. Töltsd be vagy add meg a szakaszt a Textusműhelyben.",
-    "reference_mismatch": (
-        "A betöltött bibliai szöveg más igehelyhez tartozik, mint a projekt igehelye. "
-        "Töltsd be újra a Textusműhelyben."
+    "module_unavailable": "A mentor ebben a nézetben most nem érhető el.",
+    "intent_unknown": "Ez a kérés itt nem választható.",
+    "unit_empty": "Ennél a vázlatpontnál még nincs elmondható szöveg. Írj egy részletet, és utána kérdezheted a mentort.",
+    "sermon_empty": "Még nincs elmondható szöveg. Írj legalább egy részletet a Jelenetek nézetben.",
+    "motif_missing": "Emelj ki egy motívumot a rácsban, és a mentor annak az útját nézi meg.",
+    "motif_empty": "Ennek a motívumnak az előfordulásainál még nincs elmondható szöveg.",
+    "rehearsal_empty": (
+        "Ebben a próbában most nincs felolvasható szöveg. Mutass meg egy részletet, vagy válassz másik jelenetet."
     ),
-    "multi_chapter": (
-        "Több fejezetre kiterjedő szakaszt a mentor egyelőre nem tud versenként azonosítani. "
-        "Szűkítsd a szakaszt egy fejezetre."
-    ),
-    "no_numbered_verses": (
-        "A bibliai szövegben nincsenek versszámok, ezért a mentor nem tud versekre hivatkozni. "
-        "Töltsd be a szakaszt versszámokkal."
-    ),
-    "no_verses_selected": "Válassz legalább egy verset, amellyel a mentor összevetheti a részletet.",
-    "too_large": (
-        "A kijelölt anyag túl hosszú egy kérdéshez. Válassz ki egy mondatot, "
-        "vagy kapcsold ki a szövegkörnyezetet."
+    "too_large": "Ez a szöveg egyszerre túl hosszú a mentornak. Nézd meg vázlatpontonként a Jelenetek nézetben.",
+}
+# Bibliai szöveg nélkül is kérdezhető a mentor; a lelkész ezt látja mellette.
+BIBLE_NOTES: dict[str, str] = {
+    "no_bible_text": "Nincs betöltött bibliai szöveg.",
+    "reference_mismatch": "A betöltött bibliai szöveg más igehelyhez tartozik, mint a projekt igehelye.",
+    "multi_chapter": "A több fejezetre kiterjedő szakaszt a mentor még nem tudja versenként azonosítani.",
+    "no_numbered_verses": "A betöltött bibliai szövegben nincsenek versszámok.",
+    "no_verses_selected": (
+        "A betöltött szakasz hosszú. Adj meg igehelyet a vázlatpontnál, és a mentor azokat a verseket kapja meg."
     ),
 }
 
@@ -190,18 +181,14 @@ def bible_input_from_snapshot(snapshot: Mapping[str, Any] | None) -> BibleInput:
 
 
 @dataclass(frozen=True)
-class RequestOptions:
-    """A lelkész előnézetbeli választásai. ``None`` = az alapértelmezés."""
+class MentorSubject:
+    """Mi van most a lelkész előtt. A felület a nézet meglévő állapotából
+    tölti ki; a mentornak saját választója nincs."""
 
-    question_id: str
-    intent: str = INTENT_OBSERVATION
-    sentence_index: int | None = None
-    include_previous: bool | None = None
-    include_next: bool | None = None
-    include_main_idea: bool = True
-    verse_numbers: tuple[int, ...] | None = None
-    # D5: az eredet kategóriája csak külön bekapcsolásra megy ki (alapból nem).
-    include_origin: bool = False
+    unit_id: str = ""  # Jelenetek: a kártyasoron kijelölt vázlatpont
+    motif_id: str = ""  # Képrács: a kiemelt motívum
+    scene_id: str = ""  # Halláspróba: a próbált jelenet, üres = az egész beszéd
+    hidden_ids: frozenset[str] = frozenset()  # Halláspróba: elrejtett képi részletek
 
 
 # ---------------------------------------------------------------------------
@@ -218,10 +205,8 @@ class MentorBlock:
 @dataclass(frozen=True)
 class TextPiece:
     id: str
-    role: str
+    place: str  # helymegjelölés és jelölés; pontosan így megy ki és így látszik
     text: str
-    segment_id: str  # belső, nem megy ki
-    origin_label: str = ""
 
 
 @dataclass(frozen=True)
@@ -233,21 +218,6 @@ class VersePiece:
 
 
 @dataclass(frozen=True)
-class VerseOption:
-    number: int
-    label: str
-    selected: bool
-
-
-@dataclass(frozen=True)
-class NeighborInfo:
-    available: bool = False
-    words: int = 0
-    default_included: bool = False
-    included: bool = False
-
-
-@dataclass(frozen=True)
 class MentorRequest:
     module_id: str
     question_id: str
@@ -255,25 +225,17 @@ class MentorRequest:
     rules_version: str
     intent: str
     copy_id: str
-    target_segment_id: str
+    subject_id: str  # belső: melyik nézet, melyik vázlatpont, motívum vagy jelenet
     block: MentorBlock | None = None
-    target_id: str = ""
     pieces: tuple[TextPiece, ...] = ()
+    main_idea: str = ""
+    notes: tuple[str, ...] = ()  # további szerzői adatok, kész sorokban
     verses: tuple[VersePiece, ...] = ()
-    verse_options: tuple[VerseOption, ...] = ()
-    missing_preselected: tuple[str, ...] = ()
+    bible_note: str = ""  # miért nincs bibliai szöveg (helyi üzenet)
+    missing_references: tuple[str, ...] = ()
     translation_label: str = ""
     is_manual_text: bool = False
     passage_reference: str = ""
-    unit_passage: str = ""
-    main_idea: str = ""
-    main_idea_available: bool = False
-    origin_available: bool = False
-    origin_included: bool = False
-    sentences: tuple[str, ...] = ()
-    sentence_index: int | None = None
-    previous: NeighborInfo = field(default_factory=NeighborInfo)
-    next: NeighborInfo = field(default_factory=NeighborInfo)
     text_fingerprint: str = ""
     source_fingerprint: str = ""
     request_fingerprint: str = ""
@@ -292,17 +254,26 @@ class MentorRequest:
         return frozenset(v.id for v in self.verses)
 
     @property
+    def author_lines(self) -> tuple[str, ...]:
+        """A szerzői adatok sorai: a prompt és az előnézet közös forrása."""
+        idea = (f"Az igehirdetés fő gondolata: {self.main_idea}",) if self.main_idea else ()
+        return idea + self.notes
+
+    @property
+    def bible_heading(self) -> str:
+        return f"{self.passage_reference or 'Igehely megadása nélkül'} · {self.translation_label}"
+
+    @property
     def sent_word_count(self) -> int:
-        """Az előnézet „Kb. N szó” sorához."""
-        total = sum(count_words(p.text) for p in self.pieces)
-        total += sum(count_words(v.text) for v in self.verses)
-        return total + count_words(self.main_idea) + count_words(self.unit_passage)
+        """Az előnézet „kb. N szó” részéhez."""
+        texts = [p.text for p in self.pieces] + [v.text for v in self.verses] + list(self.author_lines)
+        return sum(count_words(t) for t in texts)
 
     def stamp(self) -> dict[str, str]:
         """A válasz mellé tárolandó azonosítók — szöveg nélkül."""
         return {
             "copy_id": self.copy_id,
-            "target_segment_id": self.target_segment_id,
+            "subject_id": self.subject_id,
             "module_id": self.module_id,
             "question_id": self.question_id,
             "rules_version": self.rules_version,
@@ -315,19 +286,21 @@ class MentorRequest:
 def compare_stamp(stored: Mapping[str, Any] | None, current: MentorRequest) -> str:
     """A tárolt válasz viszonya a jelenlegi állapothoz (megjelenítéskor).
 
-    - ``stale``: más munkapéldány, részlet, kérdés, szabályverzió, forrás,
-      fordítás vagy versválasztás → a régi válasz nem jelenik meg;
-    - ``text_changed``: csak a vizsgált szöveg vagy a szövegkörnyezet
+    - ``stale``: más munkapéldány, nézet, tárgy, szabályverzió, forrás,
+      fordítás vagy versek → a régi válasz nem jelenik meg. A Halláspróbában
+      a látható szöveg bármely változása is ide tartozik, hogy elrejtett
+      részlet ne jöhessen vissza egy korábbi válaszból;
+    - ``text_changed``: csak a vizsgált szöveg vagy a szerzői adat
       változott → „korábbi változathoz tartozik”;
     - ``current``: egyezik.
     """
     if not isinstance(stored, Mapping):
         return STALENESS_STALE
-    for key in ("copy_id", "target_segment_id", "module_id", "question_id", "rules_version", "source_fingerprint"):
+    for key in ("copy_id", "subject_id", "module_id", "question_id", "rules_version", "source_fingerprint"):
         if stored.get(key) != getattr(current, key):
             return STALENESS_STALE
     if stored.get("text_fingerprint") != current.text_fingerprint:
-        return STALENESS_TEXT_CHANGED
+        return STALENESS_STALE if current.view == VIEW_REHEARSAL else STALENESS_TEXT_CHANGED
     return STALENESS_CURRENT
 
 
@@ -426,21 +399,19 @@ def _range_from_reference(
     return wanted & available, missing
 
 
-def _preselect(
+def _select_verses(
     candidates: tuple[str, ...], passage: ParsedReference | None, available: set[int]
 ) -> tuple[set[int], tuple[str, ...]]:
+    """(átadandó versek, a betöltött szakaszból hiányzó igehelyek)."""
+    referenced: set[int] = set()
     missing: list[str] = []
-    for candidate in candidates:
+    for candidate in dict.fromkeys(candidates):
         result = _range_from_reference(candidate, passage, available)
-        if result is None:
-            continue
-        numbers, miss = result
-        missing.extend(miss)
-        if numbers:
-            return numbers, tuple(missing)
-    if len(available) <= WHOLE_PASSAGE_PRESELECT_MAX_VERSES:
-        return set(available), tuple(missing)
-    return set(), tuple(missing)
+        if result is not None:
+            referenced |= result[0]
+            missing.extend(result[1])
+    chosen = set(available) if len(available) <= WHOLE_PASSAGE_MAX_VERSES else referenced
+    return chosen, tuple(dict.fromkeys(missing))
 
 
 # ---------------------------------------------------------------------------
@@ -448,152 +419,169 @@ def _preselect(
 # ---------------------------------------------------------------------------
 
 
-def _find(items: Any, item_id: str) -> Mapping[str, Any] | None:
-    if not isinstance(items, list):
-        return None
-    return next((i for i in items if isinstance(i, Mapping) and i.get("id") == item_id), None)
-
-
-def _segment_text(segment: Mapping[str, Any] | None) -> str:
-    if not isinstance(segment, Mapping):
-        return ""
-    return str(segment.get("text") or "").strip()
-
-
-def _segment_included(segment: Mapping[str, Any]) -> bool:
-    return segment.get("include", True) is not False
-
-
-def _origin_label(segment: Mapping[str, Any], question: MentorQuestion) -> str:
-    """Az eredet kategóriájának címkéje, ha a kérdés engedi (a küldést a
-    ``RequestOptions.include_origin`` dönti el). A szabad szöveges forráshely
-    és a megjegyzések sosem kerülnek ide."""
-    if not question.allows("segment.origin"):
-        return ""
-    return SEGMENT_ORIGIN_LABELS.get(str(segment.get("origin") or ""), "")
-
-
 @dataclass(frozen=True)
-class ScopeInput:
-    copy: Mapping[str, Any]
-    target_id: str
-    bible: BibleInput
-    main_idea: str
+class _Row:
+    """Egy elhangzó részlet a helyével együtt (belső, nem megy ki)."""
+
+    unit: Mapping[str, Any]
+    scene: Mapping[str, Any]
+    segment: Mapping[str, Any]
+    place: str
 
 
 @dataclass(frozen=True)
 class ScopeResult:
+    subject: str = ""
     block: str = ""
-    pieces: tuple[TextPiece, ...] = ()
-    target_piece_id: str = ""
-    sentences: tuple[str, ...] = ()
-    sentence_index: int | None = None
-    previous: NeighborInfo = field(default_factory=NeighborInfo)
-    next: NeighborInfo = field(default_factory=NeighborInfo)
-    unit_passage: str = ""
-    reference_candidates: tuple[str, ...] = ()  # helyben, versek előválasztására
-    origin_available: bool = False
-    origin_included: bool = False
+    pieces: tuple[tuple[str, str], ...] = ()  # (hely és jelölés, szöveg)
+    notes: tuple[str, ...] = ()
+    reference_candidates: tuple[str, ...] = ()  # helyben, versek kiválasztására
 
 
-def _neighbor(
-    segment: Mapping[str, Any] | None, override: bool | None, allowed: bool
-) -> tuple[NeighborInfo, str]:
-    text = _segment_text(segment)
-    if not allowed or segment is None or not text or not _segment_included(segment):
-        return NeighborInfo(), ""
-    words = count_words(text)
-    default = words <= NEIGHBOR_DEFAULT_MAX_WORDS
-    included = default if override is None else bool(override)
-    return NeighborInfo(available=True, words=words, default_included=default, included=included), text
+def _positions(copy: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """Belső azonosító → „2. vázlatpont”, illetve „2. vázlatpont, 1. jelenet”."""
+    units: dict[str, str] = {}
+    scenes: dict[str, str] = {}
+    for u, unit in enumerate(copy.get("units", []), start=1):
+        units[unit["id"]] = f"{u}. vázlatpont"
+        for s, scene in enumerate(scenes_for_unit(copy, unit["id"]), start=1):
+            scenes[scene["id"]] = f"{u}. vázlatpont, {s}. jelenet"
+    return units, scenes
 
 
-def _build_segment_scope(question: MentorQuestion, options: RequestOptions, data: ScopeInput) -> ScopeResult:
-    """Hatókör: egy részlet (D1), szükség szerint egy mondatára szűkítve,
-    a közvetlen szomszédaival ugyanabban a jelenetben (D3)."""
-    segment = _find(data.copy.get("segments"), data.target_id)
-    if segment is None:
-        return ScopeResult(block="target_missing")
-    if not _segment_included(segment):
-        return ScopeResult(block="target_excluded")
-    text = _segment_text(segment)
-    if not text:
-        return ScopeResult(block="target_empty")
+def _spoken_rows(copy: Mapping[str, Any]) -> list[_Row]:
+    """Az elmondásra szánt, nem üres részletek a beszéd sorrendjében."""
+    _units, scenes = _positions(copy)
+    return [
+        _Row(unit, scene, segment, scenes[scene["id"]])
+        for unit, scene, segment in ordered_segments(copy)
+        if str(segment.get("text") or "").strip() and segment.get("include", True) is not False
+    ]
 
-    scene = _find(data.copy.get("scenes"), str(segment.get("scene_id") or ""))
-    unit = _find(data.copy.get("units"), str(scene.get("unit_id") or "")) if scene else None
-    siblings = segments_for_scene(data.copy, str(segment.get("scene_id") or "")) if scene else [segment]
-    position = next((i for i, s in enumerate(siblings) if s.get("id") == data.target_id), 0)
-    prev_seg = siblings[position - 1] if position > 0 else None
-    next_seg = siblings[position + 1] if position + 1 < len(siblings) else None
 
-    allow_neighbors = question.allows("segment.neighbors")
-    prev_info, prev_text = _neighbor(prev_seg, options.include_previous, allow_neighbors)
-    next_info, next_text = _neighbor(next_seg, options.include_next, allow_neighbors)
+def _text(row: _Row) -> str:
+    return str(row.segment.get("text") or "").strip()
 
-    spans = sentence_spans(text)
-    sentences = tuple(text[a:b].strip() for a, b in spans)
-    sentence_index = options.sentence_index if len(sentences) > 1 else None
-    if sentence_index is not None and not 0 <= sentence_index < len(sentences):
-        return ScopeResult(block="sentence_invalid", sentences=sentences)
 
-    seg_id = str(segment.get("id"))
-    origin = _origin_label(segment, question)
-    raw: list[tuple[str, str, str, str]] = []  # (szerep, szöveg, belső id, eredet)
-    if prev_info.included and prev_seg is not None:
-        raw.append((ROLE_PREVIOUS, prev_text, str(prev_seg.get("id")), _origin_label(prev_seg, question)))
-    if sentence_index is None:
-        raw.append((ROLE_TARGET, text, seg_id, origin))
-    else:
-        a, b = spans[sentence_index]
-        before, target, after = text[:a].strip(), text[a:b].strip(), text[b:].strip()
-        if before:
-            raw.append((ROLE_BEFORE, before, seg_id, origin))
-        raw.append((ROLE_TARGET, target, seg_id, origin))
-        if after:
-            raw.append((ROLE_AFTER, after, seg_id, origin))
-    if next_info.included and next_seg is not None:
-        raw.append((ROLE_NEXT, next_text, str(next_seg.get("id")), _origin_label(next_seg, question)))
+def _passage_notes(rows: list[_Row], copy: Mapping[str, Any], question: MentorQuestion) -> list[str]:
+    if not question.allows("unit.passage"):
+        return []
+    labels, _scenes = _positions(copy)
+    out: dict[str, str] = {}
+    for row in rows:
+        passage = str(row.unit.get("passage") or "").strip()
+        if passage:
+            out[row.unit["id"]] = f"{labels[row.unit['id']]} igehelye: {passage}"
+    return list(out.values())
 
-    origin_available = any(orig for *_rest, orig in raw)
-    origin_included = origin_available and options.include_origin
-    pieces = tuple(
-        TextPiece(
-            id=f"r{i}",
-            role=role,
-            text=piece_text,
-            segment_id=sid,
-            origin_label=orig if origin_included else "",
-        )
-        for i, (role, piece_text, sid, orig) in enumerate(raw, start=1)
-    )
-    target_piece = next(p for p in pieces if p.role == ROLE_TARGET)
 
-    unit_passage = str(unit.get("passage") or "").strip() if isinstance(unit, Mapping) else ""
-    candidates: list[str] = []
-    note = str(segment.get("source_note") or "").strip()
-    if note:
-        candidates.append(note)
-    if unit_passage:
-        candidates.append(unit_passage)
+def _candidates(rows: list[_Row]) -> tuple[str, ...]:
+    """Igehelyek a versek kiválasztásához. Csak helyben: a forráshely
+    szövege innen nem kerül a kérésbe."""
+    values = [str(row.unit.get("passage") or "") for row in rows]
+    values += [str(row.segment.get("source_note") or "") for row in rows]
+    return tuple(v.strip() for v in values if v.strip())
+
+
+def _result(subject: str, rows: list[_Row], notes: list[str], places: Mapping[str, str] | None = None) -> ScopeResult:
+    places = places or {}
     return ScopeResult(
-        pieces=pieces,
-        target_piece_id=target_piece.id,
-        sentences=sentences,
-        sentence_index=sentence_index,
-        previous=prev_info,
-        next=next_info,
-        unit_passage=unit_passage if question.allows("unit.passage") else "",
-        reference_candidates=tuple(candidates),
-        origin_available=origin_available,
-        origin_included=origin_included,
+        subject=subject,
+        pieces=tuple((places.get(row.segment["id"], row.place), _text(row)) for row in rows),
+        notes=tuple(notes),
+        reference_candidates=_candidates(rows),
     )
 
 
-ScopeBuilder = Callable[[MentorQuestion, RequestOptions, ScopeInput], ScopeResult]
+def _build_unit_scope(question: MentorQuestion, subject: MentorSubject, copy: Mapping[str, Any]) -> ScopeResult:
+    """Jelenetek: a kijelölt vázlatpont teljes elmondandó szövege."""
+    rows = [row for row in _spoken_rows(copy) if row.unit["id"] == subject.unit_id]
+    if not rows:
+        return ScopeResult(subject=subject.unit_id, block="unit_empty")
+    return _result(subject.unit_id, rows, _passage_notes(rows, copy, question))
+
+
+def _build_sermon_scope(question: MentorQuestion, subject: MentorSubject, copy: Mapping[str, Any]) -> ScopeResult:
+    """Történetív: a teljes elmondandó szöveg a szerzői jelölésekkel."""
+    rows = _spoken_rows(copy)
+    if not rows:
+        return ScopeResult(block="sermon_empty")
+    places: dict[str, str] = {}
+    scene_notes: dict[str, str] = {}
+    for row in rows:
+        marks = [label for key, label in (("turn", "Fordulat"), ("gospel", "Örömhír")) if row.segment.get(key)]
+        if marks and question.allows("segment.marks"):
+            places[row.segment["id"]] = f"{row.place}; a lelkész jelölése: {', '.join(marks)}"
+        parts = []
+        role = scene_role_label(row.scene) if question.allows("scene.role") else ""
+        if role:
+            parts.append(f"szerepe: {role}")
+        if question.allows("scene.tension") and row.scene.get("tension") in TENSION_LEVELS:
+            parts.append(f"feszültsége: {row.scene['tension']}/{TENSION_LEVELS[-1]}")
+        if parts:
+            scene_notes[row.scene["id"]] = f"{row.place} {', '.join(parts)}"
+    notes = _passage_notes(rows, copy, question) + list(scene_notes.values())
+    return _result("", rows, notes, places)
+
+
+def _build_motif_scope(question: MentorQuestion, subject: MentorSubject, copy: Mapping[str, Any]) -> ScopeResult:
+    """Képrács: egy motívum előfordulásai. A megjelenés és a jelentés
+    szabad szövege nem megy ki, csak a hely és a jelölés."""
+    motif = next((m for m in copy.get("motifs", []) if m.get("id") == subject.motif_id), None)
+    if motif is None:
+        return ScopeResult(block="motif_missing")
+    units, scenes = _positions(copy)
+    marks_labels = {"first": "Megjelenik", "return": "Visszatér"}
+    whole_units: set[str] = set()
+    single_scenes: set[str] = set()
+    notes = [f"A vizsgált motívum: {str(motif.get('name') or '').strip()}"]
+    for step in motif_track(copy, motif["id"]):
+        marks = [marks_labels[m] for m in step["marks"]]
+        for occurrence in step["occurrences"]:
+            scene_id = str(occurrence.get("scene_id") or "")
+            if scene_id in scenes:
+                single_scenes.add(scene_id)
+                place = scenes[scene_id]
+            else:
+                whole_units.add(step["unit"]["id"])
+                place = units[step["unit"]["id"]]
+            development = MOTIF_DEVELOPMENT_LABELS.get(str(occurrence.get("development") or ""))
+            labels = marks + ([development] if development else [])
+            notes.append(f"Előfordulás: {place}" + (f" · {', '.join(labels)}" if labels else ""))
+            marks = []  # az automatikus jelzés a vázlatpont első előfordulásáé
+    rows = [
+        row
+        for row in _spoken_rows(copy)
+        if row.scene["id"] in single_scenes or row.unit["id"] in whole_units
+    ]
+    if not rows:
+        return ScopeResult(subject=motif["id"], block="motif_empty")
+    return _result(motif["id"], rows, notes + _passage_notes(rows, copy, question))
+
+
+def _build_rehearsal_scope(question: MentorQuestion, subject: MentorSubject, copy: Mapping[str, Any]) -> ScopeResult:
+    """Halláspróba: pontosan az, ami az olvasónézetben most látszik
+    (``reading_html``; az egyezést teszt őrzi)."""
+    _units, scenes = _positions(copy)
+    rows = [
+        _Row(unit, scene, segment, scenes[scene["id"]])
+        for unit, scene, segment in ordered_segments(copy)
+        if (not subject.scene_id or scene["id"] == subject.scene_id)
+        and str(segment.get("text") or "").strip()
+        and not (segment.get("is_image") and segment["id"] in subject.hidden_ids)
+    ]
+    if not rows:
+        return ScopeResult(subject=subject.scene_id, block="rehearsal_empty")
+    return _result(subject.scene_id, rows, [])
+
+
+ScopeBuilder = Callable[[MentorQuestion, MentorSubject, Mapping[str, Any]], ScopeResult]
 
 _SCOPE_BUILDERS: dict[str, ScopeBuilder] = {
-    "segment": _build_segment_scope,
+    "unit": _build_unit_scope,
+    "sermon": _build_sermon_scope,
+    "motif": _build_motif_scope,
+    "rehearsal": _build_rehearsal_scope,
 }
 
 
@@ -613,115 +601,81 @@ def _blocked(base: MentorRequest, code: str) -> MentorRequest:
 def build_request(
     package: RulePackage,
     *,
-    module_id: str,
     view: str,
-    options: RequestOptions,
+    subject: MentorSubject,
     copy: Mapping[str, Any],
-    target_id: str,
     bible: BibleInput,
     main_idea: str = "",
+    intent: str = INTENT_OBSERVATION,
 ) -> MentorRequest:
     """A mentorkérés összeállítása helyi előellenőrzéssel.
 
     Mindig ``MentorRequest``-et ad; ha nem küldhető, a ``block`` mező
-    mondja meg, miért (az előnézet ennek ellenére a lehető legtöbbet
-    mutatja). A munkapéldányt nem módosítja.
+    mondja meg, miért. A munkapéldányt nem módosítja. Hiányzó bibliai
+    szöveg nem akadály: ilyenkor a mentor a nézet szempontjánál marad.
     """
-    module: MentorModule | None = package.module(module_id)
-    copy_id = str(copy.get("id") or "") if isinstance(copy, Mapping) else ""
+    found = package.for_view(view)
+    module, question = found if found else (None, None)
     base = MentorRequest(
-        module_id=module_id,
-        question_id=options.question_id,
+        module_id=module.id if module else "",
+        question_id=question.id if question else "",
         view=view,
         rules_version=package.rules_version(module) if module else "",
-        intent=options.intent,
-        copy_id=copy_id,
-        target_segment_id=target_id,
+        intent=intent,
+        copy_id=str(copy.get("id") or "") if isinstance(copy, Mapping) else "",
+        subject_id=view,
     )
-    if module is None or not isinstance(copy, Mapping):
+    builder = _SCOPE_BUILDERS.get(question.scope) if question else None
+    if module is None or question is None or builder is None or not isinstance(copy, Mapping):
         return _blocked(base, "module_unavailable")
-    question = module.question(options.question_id)
-    if question is None or view not in question.views:
-        return _blocked(base, "question_unknown")
-    if options.intent not in question.intents:
+    if intent not in question.intents:
         return _blocked(base, "intent_unknown")
 
-    builder = _SCOPE_BUILDERS.get(question.scope)
-    if builder is None:
-        return _blocked(base, "module_unavailable")
-    scope = builder(question, options, ScopeInput(copy=copy, target_id=target_id, bible=bible, main_idea=main_idea))
-    base = replace(
-        base,
-        sentences=scope.sentences,
-        sentence_index=scope.sentence_index,
-        previous=scope.previous,
-        next=scope.next,
-        origin_available=scope.origin_available,
-        origin_included=scope.origin_included,
-    )
+    scope = builder(question, subject, copy)
+    base = replace(base, subject_id=f"{view}:{scope.subject}")
     if scope.block:
         return _blocked(base, scope.block)
-
-    main_idea_text = str(main_idea or "").strip() if question.allows("sermon.main_idea") else ""
     request = replace(
         base,
-        pieces=scope.pieces,
-        target_id=scope.target_piece_id,
-        unit_passage=scope.unit_passage,
-        main_idea_available=bool(main_idea_text),
-        main_idea=main_idea_text if options.include_main_idea else "",
+        pieces=tuple(TextPiece(f"r{i}", place, text) for i, (place, text) in enumerate(scope.pieces, start=1)),
+        notes=scope.notes,
+        main_idea=str(main_idea or "").strip() if question.allows("sermon.main_idea") else "",
     )
-
-    # Bibliai szöveg
-    if question.allows("bible.verses") and question.bible != "none":
-        state = _inspect_bible(bible)
-        translation = MANUAL_TEXT_TRANSLATION_LABEL if bible.is_manual else (bible.translation or "")
-        request = replace(
-            request,
-            translation_label=translation,
-            is_manual_text=bible.is_manual,
-            passage_reference=bible.reference,
-        )
-        if state.block:
-            if question.bible == "required":
-                return _finish(_blocked(request, state.block))
-        else:
-            available = {n for n, _ in state.verses}
-            if options.verse_numbers is None:
-                selected, missing = _preselect(scope.reference_candidates, state.parsed, available)
-            else:
-                selected, missing = set(options.verse_numbers) & available, ()
-            ordered = [(n, t) for n, t in state.verses if n in selected]
-            verses = tuple(
-                VersePiece(id=f"v{i}", number=n, label=_verse_label(state.parsed, n), text=t)
-                for i, (n, t) in enumerate(ordered, start=1)
-            )
-            request = replace(
-                request,
-                verses=verses,
-                verse_options=tuple(
-                    VerseOption(number=n, label=_verse_label(state.parsed, n), selected=n in selected)
-                    for n, _ in state.verses
-                ),
-                missing_preselected=missing,
-            )
-            if question.bible == "required" and not verses:
-                return _finish(_blocked(request, "no_verses_selected"))
-
-    request = _finish(request)
+    request = _finish(_with_bible(request, bible, scope.reference_candidates))
     if request.context_chars > module.max_context_chars:
         return _blocked(request, "too_large")
     return request
 
 
+def _with_bible(request: MentorRequest, bible: BibleInput, candidates: tuple[str, ...]) -> MentorRequest:
+    state = _inspect_bible(bible)
+    if state.block:
+        return replace(request, bible_note=BIBLE_NOTES[state.block])
+    selected, missing = _select_verses(candidates, state.parsed, {n for n, _ in state.verses})
+    if not selected:
+        return replace(request, bible_note=BIBLE_NOTES["no_verses_selected"], missing_references=missing)
+    chosen = [(n, t) for n, t in state.verses if n in selected]
+    return replace(
+        request,
+        verses=tuple(
+            VersePiece(id=f"v{i}", number=n, label=_verse_label(state.parsed, n), text=t)
+            for i, (n, t) in enumerate(chosen, start=1)
+        ),
+        missing_references=missing,
+        translation_label=MANUAL_TEXT_TRANSLATION_LABEL
+        if bible.is_manual
+        else (bible.translation or "fordítás megnevezése nélkül"),
+        is_manual_text=bible.is_manual,
+        passage_reference=bible.reference,
+    )
+
+
 def _finish(request: MentorRequest) -> MentorRequest:
     """Lenyomatok és méret — a tényleges kérésanyagból."""
     text_payload = {
-        "target_segment_id": request.target_segment_id,
-        "sentence_index": request.sentence_index,
-        "pieces": [[p.role, p.text, p.origin_label] for p in request.pieces],
-        "main_idea": request.main_idea,
-        "unit_passage": request.unit_passage,
+        "subject_id": request.subject_id,
+        "pieces": [[p.place, p.text] for p in request.pieces],
+        "author_lines": list(request.author_lines),
     }
     source_payload = {
         "module_id": request.module_id,
@@ -737,8 +691,9 @@ def _finish(request: MentorRequest) -> MentorRequest:
     request_fp = _fingerprint(
         {"copy_id": request.copy_id, "text": text_fp, "source": source_fp, "intent": request.intent}
     )
-    chars = sum(len(p.text) for p in request.pieces) + sum(len(v.text) + len(v.label) for v in request.verses)
-    chars += len(request.main_idea) + len(request.unit_passage)
+    chars = sum(len(p.place) + len(p.text) for p in request.pieces)
+    chars += sum(len(v.label) + len(v.text) for v in request.verses)
+    chars += sum(len(line) for line in request.author_lines)
     return replace(
         request,
         text_fingerprint=text_fp,
@@ -749,28 +704,20 @@ def _finish(request: MentorRequest) -> MentorRequest:
 
 
 __all__ = [
+    "BIBLE_NOTES",
     "BLOCK_MESSAGES",
     "BibleInput",
     "MANUAL_TEXT_TRANSLATION_LABEL",
     "MentorBlock",
     "MentorRequest",
-    "NEIGHBOR_DEFAULT_MAX_WORDS",
-    "NeighborInfo",
-    "ROLE_AFTER",
-    "ROLE_BEFORE",
-    "ROLE_LABELS",
-    "ROLE_NEXT",
-    "ROLE_PREVIOUS",
-    "ROLE_TARGET",
-    "RequestOptions",
+    "MentorSubject",
     "SOURCE_TYPE_USER_OVERRIDE",
     "STALENESS_CURRENT",
     "STALENESS_STALE",
     "STALENESS_TEXT_CHANGED",
     "TextPiece",
-    "VerseOption",
     "VersePiece",
-    "WHOLE_PASSAGE_PRESELECT_MAX_VERSES",
+    "WHOLE_PASSAGE_MAX_VERSES",
     "bible_input_from_snapshot",
     "build_request",
     "compare_stamp",

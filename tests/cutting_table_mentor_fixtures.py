@@ -13,15 +13,18 @@ from typing import Any
 from cutting_table_data import (
     CUTTING_TABLE_KEY,
     active_working_copy,
+    add_motif,
+    add_occurrence,
     add_rehearsal,
     add_scene,
     add_segment,
     create_working_copy,
+    update_occurrence,
     update_scene,
     update_segment,
     update_unit,
 )
-from cutting_table_mentor_context import BibleInput, RequestOptions, build_request
+from cutting_table_mentor_context import BibleInput, MentorSubject, build_request
 from cutting_table_mentor_rules import default_rule_package
 
 PREVIOUS_TEXT = "Dávid nem mentegetőzik tovább."
@@ -40,6 +43,9 @@ PROBES = {
     "own_impression": "PROBA_BENYOMAS_8M",
     "listener_feedback": "PROBA_HALLGATO_6N",
     "key_sentence": "PROBA_KULCSMONDAT_1P",
+    "working_title": "PROBA_MUNKACIM_6T",
+    "appearance": "PROBA_MEGJELENES_2H",
+    "meaning": "PROBA_JELENTES_4J",
     "other_copy": "PROBA_MASIK_PELDANY_0R",
 }
 
@@ -100,7 +106,12 @@ def build_state(*, with_probes: bool = False, unit_passage: str = "2Sám 12,13")
             perspective=PROBES["perspective"],
             sensory_detail=PROBES["sensory_detail"],
         )
-        update_unit(state, cid, unit_id, key_sentence=PROBES["key_sentence"])
+        update_segment(state, cid, target, origin="imagined")
+        update_unit(state, cid, unit_id, key_sentence=PROBES["key_sentence"], working_title=PROBES["working_title"])
+        motif_id = add_motif(state, cid, name="kapu", id_factory=ids("MOTIFUUID"))
+        refs["motif"] = motif_id
+        occ = add_occurrence(state, cid, motif_id, unit_id, scene_id=scene_id, id_factory=ids("OCCUUID"))
+        update_occurrence(state, cid, occ, appearance=PROBES["appearance"], meaning=PROBES["meaning"])
         add_rehearsal(
             state,
             cid,
@@ -124,19 +135,50 @@ def current_copy(state: dict) -> dict:
     return active_working_copy(state[CUTTING_TABLE_KEY])
 
 
-def make_request(state: dict, refs: dict[str, str], *, bible: BibleInput | None = None, package=None, **opts: Any):
-    package = package or default_rule_package()
-    options = RequestOptions(question_id=opts.pop("question_id", "scripture_fidelity"), **opts)
+def make_request(
+    state: dict,
+    refs: dict[str, str],
+    *,
+    view: str = "scenes",
+    bible: BibleInput | None = None,
+    package=None,
+    main_idea: str = MAIN_IDEA,
+    intent: str = "observation",
+    **subject: Any,
+):
+    if view == "scenes":
+        subject.setdefault("unit_id", refs["unit"])
     return build_request(
-        package,
-        module_id="fidelity",
-        view="scenes",
-        options=options,
+        package or default_rule_package(),
+        view=view,
+        subject=MentorSubject(**subject),
         copy=current_copy(state),
-        target_id=refs["target"],
         bible=bible or ruf_bible(),
-        main_idea=MAIN_IDEA,
+        main_idea=main_idea,
+        intent=intent,
     )
+
+
+def build_sermon() -> tuple[dict, str, dict[str, str]]:
+    """Kétpontos beszéd jelölésekkel: két jelenet, egy motívum két
+    előfordulása, szerep, feszültség, Fordulat, Örömhír, képi mondatok."""
+    state, cid, refs = build_state()
+    copy = current_copy(state)
+    first_scene, second_unit = refs["scene"], copy["units"][1]["id"]
+    second_scene = add_scene(state, cid, second_unit, title="", id_factory=ids("SCENE2UUID"))
+    blank = next(g for g in current_copy(state)["segments"] if g["scene_id"] == second_scene)
+    update_segment(state, cid, blank["id"], text="A kapu most belülről nyílik.", is_image=True, turn=True)
+    last = add_segment(state, cid, second_scene, text="Isten nem hagyja kint a fiát.", id_factory=ids("SEG2UUID"))
+    update_segment(state, cid, last, gospel=True)
+    update_segment(state, cid, refs["next"], text="A kapu előtt áll, és nem mer kopogni.", is_image=True)
+    update_scene(state, cid, first_scene, role="tension", tension=4)
+    update_scene(state, cid, second_scene, role="custom", role_custom="Hazaérkezés")
+    motif = add_motif(state, cid, name="kapu", id_factory=ids("MOTIFUUID"))
+    add_occurrence(state, cid, motif, refs["unit"], scene_id=first_scene, id_factory=ids("OCC1UUID"))
+    second = add_occurrence(state, cid, motif, second_unit, scene_id=second_scene, id_factory=ids("OCC2UUID"))
+    update_occurrence(state, cid, second, development="deepens")
+    refs |= {"unit2": second_unit, "scene2": second_scene, "image2": blank["id"], "last": last, "motif": motif}
+    return state, cid, refs
 
 
 def response(**overrides: Any) -> dict[str, Any]:

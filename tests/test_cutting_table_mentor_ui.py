@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy as copy_module
+import html as html_module
 import json
+import re
 import socket
 
 import pytest
@@ -11,6 +13,7 @@ from streamlit.testing.v1 import AppTest
 
 from cutting_table_mentor_demo import (
     DEMO_CHOICES,
+    DEMO_DEFAULT,
     DEMO_INVALID,
     MENTOR_MODE_DEMO,
     MENTOR_MODE_ENV,
@@ -20,21 +23,24 @@ from cutting_table_mentor_demo import (
     demo_generate_fn,
     resolve_mentor_mode,
 )
-from cutting_table_mentor_engine import SESSION_RESULTS_KEY, ask_mentor
+from cutting_table_mentor_engine import SESSION_RESULTS_KEY, ask_mentor, build_prompt
 from cutting_table_mentor_rules import STATUS_LABELS, default_rule_package
-from cutting_table_mentor_ui import preview_html
+from cutting_table_mentor_ui import DEMO_KEY, preview_html
 from sermon_workshop_data import SERMON_WORKSHOP_KEY, get_default_sermon_workshop
 from tests.cutting_table_mentor_fixtures import (
     MAIN_IDEA,
     PROBES,
     TARGET_TEXT,
+    build_sermon,
     build_state,
     make_request,
     placeholder_passage,
+    ruf_bible,
 )
 from workspace_data import PROJECT_DATA_KEYS
 
 PACKAGE = default_rule_package()
+VIEWS = ("scenes", "arc", "grid", "rehearsal")
 
 
 # --- D9: üzemeltetői kapcsoló ---------------------------------------------------------
@@ -99,38 +105,57 @@ def test_demo_makes_no_network_call(monkeypatch):
         ask_mentor(PACKAGE, request, demo_generate_fn(request, choice))
 
 
-def test_demo_answer_uses_request_local_ids():
-    state, _cid, refs = build_state()
-    answer = demo_answer(make_request(state, refs), "ellenorizendo")
-    assert answer["cel"] == "r2" and answer["forrasok"] == ["v1"]
+@pytest.mark.parametrize("view", VIEWS)
+def test_default_demo_answer_is_a_view_remark_without_a_verse(view):
+    state, _cid, refs = build_sermon()
+    request = make_request(state, refs, view=view, **({"motif_id": refs["motif"]} if view == "grid" else {}))
+    answer = demo_answer(request, DEMO_DEFAULT)
+    assert answer["cel"] in request.piece_ids and answer["forrasok"] == []
+    assert ask_mentor(PACKAGE, request, demo_generate_fn(request, DEMO_DEFAULT)).ok
 
 
 # --- előnézet ------------------------------------------------------------------------------
 
 
-def test_preview_shows_exactly_what_is_sent():
+def _sent_data_lines(request) -> list[str]:
+    """A promptban ténylegesen kimenő adatsorok, a kérésen belüli jelek nélkül."""
+    module, question = PACKAGE.for_view(request.view)
+    prompt = build_prompt(question, request, module)
+    lines: list[str] = []
+    for block in re.findall(r"--- ADAT KEZDETE ---\n(.*?)\n--- ADAT VÉGE ---", prompt, re.S):
+        for line in block.split("\n"):
+            line = re.sub(r"^r\d+ \((.*?)\): ", r"\1", line)
+            lines.append(re.sub(r"^v\d+ = (.*?): ", r"\1", line))
+    return lines
+
+
+def _preview_data_lines(request) -> list[str]:
+    html = preview_html(request).split('<div class="ct-mentor-never">')[0]
+    html = re.sub(r'<div class="ct-mentor-h">.*?</div>', "", html)
+    return [html_module.unescape(re.sub(r"<[^>]+>", "", row)) for row in html.split("</div>") if re.sub(r"<[^>]+>", "", row)]
+
+
+@pytest.mark.parametrize("view", VIEWS)
+@pytest.mark.parametrize("with_bible", [True, False])
+def test_preview_is_exactly_the_sent_data(view, with_bible):
+    state, _cid, refs = build_sermon()
+    opts = {"motif_id": refs["motif"]} if view == "grid" else {}
+    if view == "rehearsal":
+        opts = {"hidden_ids": frozenset({refs["image2"]})}
+    bible = None if with_bible else ruf_bible(passage_text="")
+    request = make_request(state, refs, view=view, bible=bible, **opts)
+    sent = _sent_data_lines(request)
+    assert len(sent) == len(request.pieces) + len(request.author_lines) + len(request.verses) + bool(request.verses)
+    assert _preview_data_lines(request) == sent
+
+
+def test_preview_lists_what_is_never_sent_and_hides_probes():
     state, _cid, refs = build_state(with_probes=True)
-    request = make_request(state, refs)
-    html = preview_html(request)
-    for piece in request.pieces:
-        assert piece.text in html
-    assert "Helyőrző versszöveg 13." in html and "RÚF 2014" in html
-    assert MAIN_IDEA in html
+    html = preview_html(make_request(state, refs))
     assert "Nem kerül át" in html
     for name, probe in PROBES.items():
         assert probe.split()[0] not in html, name
-    # Belső azonosító és kérésazonosító sem jelenik meg.
-    assert "SEGUUID" not in html and ">r2<" not in html
-
-
-def test_preview_summary_counts_what_is_sent():
-    from cutting_table_mentor_ui import _preview_summary
-
-    state, _cid, refs = build_state()
-    summary = _preview_summary(make_request(state, refs))
-    assert summary.startswith("Ezt kapja meg a mentor")
-    assert "3 szövegrész" in summary and "1 vers" in summary and "fő gondolat" in summary
-    assert "eredet" not in summary
+    assert "SEGUUID" not in html
 
 
 def test_preview_escapes_user_text():
@@ -152,7 +177,7 @@ def _render() -> None:
 
 
 def _session(**overrides) -> dict:
-    state, _cid, refs = build_state(with_probes=True)
+    state, _cid, _refs = build_state(with_probes=True)
     sw = get_default_sermon_workshop()
     sw["sermon_main_idea"] = MAIN_IDEA
     session = {
@@ -199,49 +224,115 @@ def test_switched_off_mentor_leaves_the_cutting_table_unchanged(monkeypatch):
         assert not at.exception
         assert _button(at, "ct_mentor_toggle") is None
         assert "ct_view_row" not in str(at._tree)
-        assert "Igehirdetési mentor" not in _html(at)
+        assert "Homiletikai mentor" not in _html(at)
 
 
-def test_toggle_is_offered_only_in_the_scenes_view():
-    at = _app()
-    assert _button(at, "ct_mentor_toggle") is not None
-    at.session_state["ct_view"] = "arc"
+@pytest.mark.parametrize("view", VIEWS)
+def test_same_single_button_and_panel_in_every_view(view):
+    state, _cid, _refs = build_sermon()
+    at = _app(**state)
+    at.session_state["ct_view"] = view
     at = at.run(timeout=90)
-    assert _button(at, "ct_mentor_toggle") is None
-    assert "Igehirdetési mentor" not in _html(at)
-
-
-def test_panel_opens_in_place_with_preview_and_closes():
-    at = _open(_app())
+    at = _open(at)
     assert not at.exception
     html = _html(at)
-    assert "Igehirdetési mentor" in html and "Hű maradtam az igéhez?" in html
-    assert "Bemutató" in html
-    assert any(s.key.startswith("ct_mentor_target_") for s in at.selectbox)
-    assert any(m.key.startswith("ct_mentor_verses_") for m in at.multiselect)
-    assert "ct-mentor-preview" in html and "Nem kerül át" in html
-    _button(at, "ct_mentor_close").click()
+    assert html.count('class="ct-mentor-title"') == 1 and "Homiletikai mentor" in html
+    assert "ct-mentor-preview" in html and "Bibliai szöveg: 2Sám 12,1–13 (RÚF 2014)." in html
+    # Nincs választó, kapcsoló vagy egyéb beállítás: két gomb és az előnézet.
+    controls = [
+        str(w.key)
+        for kind in ("selectbox", "multiselect", "checkbox", "toggle", "radio", "text_input", "text_area", "button")
+        for w in at.get(kind)
+        if str(w.key or "").startswith("ct_mentor")
+    ]
+    assert sorted(controls) == ["ct_mentor_ask", "ct_mentor_close", "ct_mentor_toggle_open"]
+    _button(at, "ct_mentor_ask").click()
     at = at.run(timeout=90)
-    assert "Igehirdetési mentor" not in _html(at)
+    assert not at.exception
+    assert _html(at).count('class="ct-mentor-answer') == 1
+    # A válasz a saját nézetéhez tartozik.
+    other = "arc" if view != "arc" else "scenes"
+    at.session_state["ct_view"] = other
+    at = at.run(timeout=90)
+    assert 'class="ct-mentor-title"' in _html(at) and 'class="ct-mentor-answer' not in _html(at)
+
+
+@pytest.mark.parametrize(
+    ("view", "expected"),
+    [
+        ("scenes", "Most az 1. vázlatpont szövegét nézi."),
+        ("arc", "Most a teljes beszéd ívét nézi."),
+        ("grid", "Most a „kapu” motívum útját nézi."),
+        ("rehearsal", "Most a próba látható szövegét nézi."),
+    ],
+)
+def test_panel_says_what_it_reads(view, expected):
+    state, _cid, _refs = build_sermon()
+    at = _app(**state)
+    at.session_state["ct_view"] = view
+    at = _open(at.run(timeout=90))
+    assert expected in _html(at)
+
+
+def test_hidden_image_disappears_from_the_rehearsal_preview():
+    state, _cid, refs = build_sermon()
+    at = _app(**state)
+    at.session_state["ct_view"] = "rehearsal"
+    at = _open(at.run(timeout=90))
+    assert "belülről nyílik" in _preview_text(at)
+    at.checkbox(key=f"ct_hide_{refs['image2']}").check()
+    at = at.run(timeout=90)
+    assert "belülről nyílik" not in _preview_text(at) and "kopogni" in _preview_text(at)
+
+
+def test_rehearsal_scene_choice_is_followed():
+    state, _cid, refs = build_sermon()
+    at = _app(**state)
+    at.session_state["ct_view"] = "rehearsal"
+    at = _open(at.run(timeout=90))
+    at.radio(key="ct_rehearsal_scope").set_value("scene")
+    at = at.run(timeout=90)
+    assert "2. vázlatpont" not in _preview_text(at)
+    at.selectbox(key="ct_rehearsal_scene").set_value(refs["scene2"])
+    at = at.run(timeout=90)
+    assert "1. vázlatpont" not in _preview_text(at) and "belülről nyílik" in _preview_text(at)
+    assert "a 2. vázlatpont 1. jelenetét nézi" in _html(at)
+
+
+def test_grid_without_focus_asks_for_a_motif():
+    from cutting_table_data import add_motif
+
+    state, cid, refs = build_sermon()
+    add_motif(state, cid, name="kulcs")
+    at = _app(**state)
+    at.session_state["ct_view"] = "grid"
+    at = _open(at.run(timeout=90))
+    assert "Emelj ki egy motívumot" in _html(at) and _button(at, "ct_mentor_ask") is None
+    at.session_state["_ct_grid_motif"] = refs["motif"]
+    at = at.run(timeout=90)
+    assert "„kapu” motívum útját" in _html(at)
+
+
+def test_panel_closes():
+    at = _open(_app())
+    _button(at, "ct_mentor_close").click()
+    assert "Homiletikai mentor" not in _html(at.run(timeout=90))
 
 
 @pytest.mark.parametrize("choice", ["megtartando", "merlegelendo", "ellenorizendo", "hianyos_forras"])
 def test_each_status_is_rendered_from_a_simulated_answer(choice):
-    at = _open(_app())
-    at.selectbox(key="ct_mentor_demo_choice").set_value(choice)
-    at = at.run(timeout=90)
+    at = _open(_app(**{DEMO_KEY: choice}))
     _button(at, "ct_mentor_ask").click()
     at = at.run(timeout=90)
     assert not at.exception
     html = _html(at)
     assert STATUS_LABELS[choice] in html
+    assert ('ct-mentor-meta">Forrás:' in html) == (choice in ("megtartando", "ellenorizendo"))
     assert SESSION_RESULTS_KEY in at.session_state
 
 
 def test_technical_failure_is_shown_without_a_status():
-    at = _open(_app())
-    at.selectbox(key="ct_mentor_demo_choice").set_value(DEMO_INVALID)
-    at = at.run(timeout=90)
+    at = _open(_app(**{DEMO_KEY: DEMO_INVALID}))
     _button(at, "ct_mentor_ask").click()
     at = at.run(timeout=90)
     html = _html(at)
@@ -258,62 +349,10 @@ def test_asking_does_not_change_project_data():
     assert before == after
 
 
-def test_missing_bible_text_blocks_locally():
+def test_missing_bible_text_is_named_but_does_not_block():
     at = _open(_app(passage_text=""))
-    assert _button(at, "ct_mentor_ask").disabled
-    assert "Nincs betöltött bibliai szöveg" in _html(at) or "bibliai szöveg" in _html(at)
-
-
-def test_origin_switch_is_off_by_default_and_visible_in_preview():
-    from cutting_table_data import CUTTING_TABLE_KEY, active_working_copy
-
-    state, cid, refs = build_state()
-    from cutting_table_data import update_segment
-
-    update_segment(state, cid, refs["target"], origin="inference")
-    at = _open(_app(**{CUTTING_TABLE_KEY: state[CUTTING_TABLE_KEY]}))
-    first = next(s for s in at.selectbox if s.key.startswith("ct_mentor_target_"))
-    first.set_value(refs["target"])
-    at = at.run(timeout=90)
-    origin = at.checkbox(key=f"ct_mentor_origin_{refs['target']}")
-    assert origin.value is False
-    assert "Következtetés" not in _preview_text(at)
-    origin.check()
-    at = at.run(timeout=90)
-    assert "Következtetés" in _preview_text(at)
-    assert active_working_copy(at.session_state[CUTTING_TABLE_KEY])["id"] == cid
-
-
-def test_origin_switch_starts_off_for_every_segment():
-    from cutting_table_data import CUTTING_TABLE_KEY, update_segment
-
-    state, cid, refs = build_state()
-    update_segment(state, cid, refs["target"], origin="inference")
-    update_segment(state, cid, refs["next"], origin="biblical")
-    at = _open(_app(**{CUTTING_TABLE_KEY: state[CUTTING_TABLE_KEY]}))
-    target = next(s for s in at.selectbox if s.key.startswith("ct_mentor_target_"))
-    target.set_value(refs["target"])
-    at = at.run(timeout=90)
-    at.checkbox(key=f"ct_mentor_origin_{refs['target']}").check()
-    at = at.run(timeout=90)
-    target = next(s for s in at.selectbox if s.key.startswith("ct_mentor_target_"))
-    target.set_value(refs["next"])
-    at = at.run(timeout=90)
-    assert at.checkbox(key=f"ct_mentor_origin_{refs['next']}").value is False
-
-
-def test_sentence_picker_narrows_the_sent_target():
-    from cutting_table_data import CUTTING_TABLE_KEY, update_segment
-
-    state, cid, refs = build_state()
-    update_segment(state, cid, refs["previous"], text="Dávid hallgat. Aztán megszólal: vétkeztem.")
-    at = _open(_app(**{CUTTING_TABLE_KEY: state[CUTTING_TABLE_KEY]}))
-    picker = at.selectbox(key=f"ct_mentor_sentence_{refs['previous']}")
-    assert picker.value == -1
-    picker.set_value(1)
-    at = at.run(timeout=90)
-    preview = _preview_text(at)
-    assert "Előtte, ugyanebben a részletben" in preview and "Aztán megszólal: vétkeztem." in preview
+    assert _button(at, "ct_mentor_ask") is not None
+    assert "Nincs betöltött bibliai szöveg. A szöveghűséget most nem tudja megnézni." in _html(at)
 
 
 def _preview_text(at: AppTest) -> str:
@@ -323,7 +362,7 @@ def _preview_text(at: AppTest) -> str:
 def test_mentor_state_keys_are_cleared_on_project_switch():
     from cutting_table_ui import _UI_KEY_PREFIXES
 
-    for key in ("ct_mentor_open", "ct_mentor_notice", "ct_mentor_results", "ct_mentor_target_x", "ct_mentor_origin_x"):
+    for key in ("ct_mentor_open", "ct_mentor_notice", "ct_mentor_results"):
         assert key.startswith(_UI_KEY_PREFIXES)
 
 
@@ -334,5 +373,5 @@ def test_answer_text_never_enters_the_project():
     project = json.dumps(
         {k: at.session_state[k] for k in PROJECT_DATA_KEYS if k in at.session_state}, ensure_ascii=False, default=str
     )
-    assert "Itt az elhangzó szöveg követi az igét" not in project
+    assert "A Jelenetekben azt figyelem" in _html(at) and "A Jelenetekben azt figyelem" not in project
     assert TARGET_TEXT in project

@@ -68,7 +68,7 @@ from tests.cutting_table_mentor_fixtures import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = default_rule_package()
-MODULE = PACKAGE.module("fidelity")
+MODULE = PACKAGE.module("mentor")
 LIVE = MentorConfig(mode=MENTOR_MODE_LIVE, model="gemini-2.5-flash", timeout_s=45)
 
 
@@ -665,7 +665,7 @@ def _render_live() -> None:
             )
         if status != "ok":
             return "⚠️ hiba"
-        target = _re.search(r"CÉLRÉSZLET: (r\d+)", prompt).group(1)
+        target = _re.search(r"^(r\d+) \(", prompt, _re.M).group(1)
         verse = _re.search(r"\b(v\d+) = ", prompt).group(1)
         return _json.dumps(
             {
@@ -731,8 +731,7 @@ def test_live_panel_calls_once_per_click_with_the_configured_model():
     _button(at, "ct_mentor_toggle").click()
     at = at.run(timeout=90)
     html = _html(at)
-    assert "Igehirdetési mentor" in html and "Bemutató" not in html
-    assert not any(s.key == "ct_mentor_demo_choice" for s in at.selectbox)
+    assert "Homiletikai mentor" in html and "Bemutató" not in html
     assert _calls(at) == []  # a panel megnyitása nem hív
 
     _button(at, "ct_mentor_ask").click()
@@ -778,10 +777,10 @@ def test_live_technical_failure_shows_the_fixed_message_only():
 
 
 def test_live_blocked_request_makes_no_call():
-    at = _live_app({"mode": "live"}, passage_text="")
+    at = _live_app({"mode": "live"}, ct_view="grid", cutting_table=build_state()[0]["cutting_table"])
     _button(at, "ct_mentor_toggle").click()
     at = at.run(timeout=90)
-    assert _button(at, "ct_mentor_ask").disabled and _calls(at) == []
+    assert _button(at, "ct_mentor_ask") is None and _calls(at) == []
 
 
 # ---------------------------------------------------------------------------

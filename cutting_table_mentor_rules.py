@@ -11,9 +11,9 @@ A kód és a szabálycsomag közti szerződés itt van rögzítve:
   kerülhetnek egy mentorkérésbe. A szabálycsomag ezt **szűkítheti**
   (kérdésenként ``fields``), bővíteni nem tudja: ismeretlen mezőnév esetén
   a modul nem töltődik be.
-- ``SCOPES``: a kód által ismert hatókörök. Új hatókör (pl. egy motívum
-  két előfordulása) új kódot igényel a kontextusépítőben; a közös
-  működési logika (betöltés, prompt, ellenőrzés, elavulás) változatlan.
+- ``SCOPES``: a kód által ismert hatókörök, nézetenként egy. Új hatókör új
+  kódot igényel a kontextusépítőben; a közös működési logika (betöltés,
+  prompt, ellenőrzés, elavulás) változatlan.
 - A válaszséma a csomag ``common/response_schema.json`` fájlja. A betöltő
   ellenőrzi, hogy a kód által értett szerződést írja le.
 
@@ -43,9 +43,12 @@ VIEWS: tuple[str, ...] = ("scenes", "arc", "grid", "rehearsal")
 # A kódban rögzített fehérlista: mező → rövid leírás. Új mező felvétele
 # tudatos kódmódosítás (és adatvédelmi teszt) nélkül nem lehetséges.
 FIELD_CATALOG: dict[str, str] = {
-    "segment.text": "a célrészlet elmondásra szánt szövege",
-    "segment.neighbors": "az előző és a következő részlet ugyanabban a jelenetben",
-    "segment.origin": "a részlet szerzői eredetjelölése (bibliai, következtetés, elképzelt, mai párhuzam)",
+    "segment.text": "az elmondásra szánt szöveg",
+    "segment.marks": "a Fordulat és az Örömhír jelölése",
+    "scene.role": "a jelenet dramaturgiai szerepe",
+    "scene.tension": "a jelenethez adott feszültségérték",
+    "motif.name": "a vizsgált motívum neve",
+    "motif.marks": "a motívum előfordulásainak helye és jelölése",
     "unit.passage": "a vázlatpont igehelye",
     "sermon.main_idea": "az igehirdetés fő gondolata",
     "bible.verses": "a kiválasztott bibliai versek a fordítás megnevezésével",
@@ -57,10 +60,15 @@ NEVER_SENT_FIELDS: frozenset[str] = frozenset(
     {
         "segment.private_note",
         "segment.source_note",
+        "segment.origin",
         "scene.note",
         "scene.perspective",
         "scene.sensory_detail",
         "scene.title",
+        "unit.working_title",
+        "unit.key_sentence",
+        "occurrence.appearance",
+        "occurrence.meaning",
         "rehearsal.own_impression",
         "rehearsal.listener_feedback",
         "copy.other_working_copies",
@@ -70,10 +78,12 @@ NEVER_SENT_FIELDS: frozenset[str] = frozenset(
 
 # Hatókör → a hozzá kötelező mezők.
 SCOPES: dict[str, frozenset[str]] = {
-    "segment": frozenset({"segment.text"}),
+    "unit": frozenset({"segment.text"}),
+    "sermon": frozenset({"segment.text"}),
+    "motif": frozenset({"segment.text", "motif.name", "motif.marks"}),
+    "rehearsal": frozenset({"segment.text"}),
 }
 
-BIBLE_MODES: tuple[str, ...] = ("none", "optional", "required")
 INTENTS: tuple[str, ...] = ("observation", "variant")
 INTENT_OBSERVATION = "observation"
 INTENT_VARIANT = "variant"
@@ -91,7 +101,8 @@ RESPONSE_FIELDS: tuple[str, ...] = (
 VISIBLE_TEXT_FIELDS: tuple[str, ...] = ("megfigyeles", "kerdes", "proba", "valtozat")
 NULLABLE_TEXT_FIELDS: tuple[str, ...] = ("kerdes", "proba", "valtozat")
 STATUS_MISSING_SOURCE = "hianyos_forras"
-STATUS_VALUES: tuple[str, ...] = ("megtartando", "merlegelendo", "ellenorizendo", STATUS_MISSING_SOURCE)
+STATUS_NEEDS_CHECK = "ellenorizendo"
+STATUS_VALUES: tuple[str, ...] = ("megtartando", "merlegelendo", STATUS_NEEDS_CHECK, STATUS_MISSING_SOURCE)
 STATUS_LABELS: dict[str, str] = {
     "megtartando": "Érdemes megtartani",
     "merlegelendo": "Mérlegelendő",
@@ -105,7 +116,7 @@ MODEL_TIERS: tuple[str, ...] = ("standard", "light")
 _INT_BOUNDS: dict[str, tuple[int, int]] = {
     "visible_word_limit": (20, 150),
     "max_variant_sentences": (1, 3),
-    "min_sources_unless_missing": (0, 5),
+    "min_sources_for_bible_claim": (1, 5),
     "max_context_chars": (500, INPUT_LIMITS["prompt_context_total"]),
     "max_output_tokens": (256, 8192),
     "thinking_budget": (0, 8192),
@@ -131,9 +142,9 @@ class MentorQuestion:
     help: str
     views: tuple[str, ...]
     scope: str
-    bible: str
     intents: tuple[str, ...]
     fields: frozenset[str]
+    guidance: str  # a nézet szakmai szempontja (questions/<id>.md)
 
     def allows(self, field_name: str) -> bool:
         return field_name in self.fields
@@ -157,7 +168,7 @@ class MentorModule:
     model_tier: str
     visible_word_limit: int
     max_variant_sentences: int
-    min_sources_unless_missing: int
+    min_sources_for_bible_claim: int
     max_context_chars: int
     max_output_tokens: int
     thinking_budget: int
@@ -188,8 +199,9 @@ class RulePackage:
         """A szabályverzió, amely a válasz elavulásának része."""
         return f"{self.package_version}/{module.id}@{module.version}"
 
-    def questions_for_view(self, view: str) -> list[tuple[MentorModule, MentorQuestion]]:
-        return [(m, q) for m in self.modules.values() for q in m.questions if view in q.views]
+    def for_view(self, view: str) -> tuple[MentorModule, MentorQuestion] | None:
+        """Az adott nézethez tartozó szempont — nézetenként egy."""
+        return next(((m, q) for m in self.modules.values() for q in m.questions if view in q.views), None)
 
     @property
     def usable(self) -> bool:
@@ -282,7 +294,7 @@ def validate_response_schema(schema: Any) -> Mapping[str, Any]:
     return schema
 
 
-def _load_question(raw: Any, where: str) -> MentorQuestion:
+def _load_question(raw: Any, where: str, questions_dir: Path) -> MentorQuestion:
     if not isinstance(raw, Mapping):
         raise MentorRulesError(f"{where}: a kérdés táblázat kell legyen.")
     qid = _check_id(_req_str(raw, "id", where), where)
@@ -294,9 +306,6 @@ def _load_question(raw: Any, where: str) -> MentorQuestion:
     scope = _req_str(raw, "scope", where)
     if scope not in SCOPES:
         raise MentorRulesError(f"{where}: ismeretlen hatókör: {scope!r}")
-    bible = _req_str(raw, "bible", where)
-    if bible not in BIBLE_MODES:
-        raise MentorRulesError(f"{where}: ismeretlen bible érték: {bible!r}")
     intents = _req_str_list(raw, "intents", where)
     if INTENT_OBSERVATION not in intents or set(intents) - set(INTENTS):
         raise MentorRulesError(f"{where}: hibás szándéklista: {intents}")
@@ -307,19 +316,17 @@ def _load_question(raw: Any, where: str) -> MentorQuestion:
     missing = SCOPES[scope] - fields
     if missing:
         raise MentorRulesError(f"{where}: a hatókörhöz kötelező mező hiányzik: {sorted(missing)}")
-    if bible == "required" and "bible.verses" not in fields:
-        raise MentorRulesError(f"{where}: bible = required, de a bible.verses nincs a mezők között.")
-    if bible == "none" and "bible.verses" in fields:
-        raise MentorRulesError(f"{where}: bible = none mellett a bible.verses nem kérhető.")
+    if "bible.verses" not in fields:
+        raise MentorRulesError(f"{where}: a bibliai hűség minden nézetben érvényes, a bible.verses nem hagyható el.")
     return MentorQuestion(
         id=qid,
         label=_req_str(raw, "label", where),
         help=_req_str(raw, "help", where),
         views=views,
         scope=scope,
-        bible=bible,
         intents=intents,
         fields=fields,
+        guidance=_read_text(questions_dir / f"{qid}.md"),
     )
 
 
@@ -373,7 +380,7 @@ def load_module(module_dir: Path) -> MentorModule:
     raw_questions = data.get("questions")
     if not isinstance(raw_questions, list) or not raw_questions:
         raise MentorRulesError(f"{where}: legalább egy kérdés kell.")
-    questions = tuple(_load_question(q, f"{where}/questions") for q in raw_questions)
+    questions = tuple(_load_question(q, f"{where}/questions", module_dir / "questions") for q in raw_questions)
     qids = [q.id for q in questions]
     if len(set(qids)) != len(qids):
         raise MentorRulesError(f"{where}: ismétlődő kérdésazonosító.")
@@ -385,7 +392,7 @@ def load_module(module_dir: Path) -> MentorModule:
         model_tier=model_tier,
         visible_word_limit=_req_int(data, "visible_word_limit", where),
         max_variant_sentences=_req_int(data, "max_variant_sentences", where),
-        min_sources_unless_missing=_req_int(data, "min_sources_unless_missing", where),
+        min_sources_for_bible_claim=_req_int(data, "min_sources_for_bible_claim", where),
         max_context_chars=_req_int(data, "max_context_chars", where),
         max_output_tokens=max_output,
         thinking_budget=thinking,
@@ -446,7 +453,6 @@ def default_rule_package() -> RulePackage:
 
 
 __all__ = [
-    "BIBLE_MODES",
     "DEFAULT_RULES_DIR",
     "FIELD_CATALOG",
     "INTENTS",
@@ -464,6 +470,7 @@ __all__ = [
     "SCOPES",
     "STATUS_LABELS",
     "STATUS_MISSING_SOURCE",
+    "STATUS_NEEDS_CHECK",
     "STATUS_VALUES",
     "VIEWS",
     "VISIBLE_TEXT_FIELDS",

@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from cutting_table_mentor_config import DEFAULT_MODEL, resolve_mentor_config
-from cutting_table_mentor_context import ROLE_PREVIOUS, ROLE_TARGET, MentorRequest, TextPiece, VersePiece
+from cutting_table_mentor_context import MentorRequest, TextPiece, VersePiece
 from cutting_table_mentor_engine import (
     INACCURATE_TEXT_MESSAGE,
     OUTCOME_INVALID,
@@ -51,15 +51,14 @@ MANUSCRIPT = (
 def _request(manuscript: str = MANUSCRIPT, verses: dict[int, str] | None = None) -> MentorRequest:
     chosen = VERSES if verses is None else verses
     return MentorRequest(
-        module_id="fidelity",
-        question_id="scripture_fidelity",
+        module_id="mentor",
+        question_id="scenes",
         view="scenes",
         rules_version="t",
         intent="observation",
         copy_id="c",
-        target_segment_id="s",
-        target_id="r2",
-        pieces=(TextPiece("r1", ROLE_PREVIOUS, "Előző mondat.", "p"), TextPiece("r2", ROLE_TARGET, manuscript, "s")),
+        subject_id="scenes:u",
+        pieces=(TextPiece("r1", "1. jelenet", "Előző mondat."), TextPiece("r2", "1. jelenet", manuscript)),
         verses=tuple(
             VersePiece(f"v{i}", n, f"2Sám 12,{n}", text) for i, (n, text) in enumerate(chosen.items(), start=1)
         ),
@@ -72,7 +71,7 @@ PLAIN = MANUSCRIPT.replace(" Én a v2 jelű padnál ültem.", "")
 
 
 def _review(text: str, *, field: str = "megfigyeles", status: str = "ellenorizendo", request: MentorRequest | None = None):
-    return review_visible_text({"allapot": status, field: text}, request or _request(PLAIN))
+    return review_visible_text({"allapot": status, "cel": "r2", field: text}, request or _request(PLAIN))
 
 
 # --- megváltoztatott és rosszul társított idézet -------------------------------------
@@ -194,7 +193,7 @@ def test_literal_claim_passes_when_both_texts_contain_the_quote():
         ("Olvasd el a v3–v4-ben, mi történt.", "Olvasd el a 12–13. versben, mi történt."),
         ("Olvasd fel a v2-t és a v1-et.", "Olvasd fel az 5. verset és az 1. verset."),
         ("Olvasd fel a v1-v2 és a v4 verseket.", "Olvasd fel az 1. és 5. és a 13. verseket."),
-        ("Olvasd fel az r2 mondatot.", "Olvasd fel a kijelölt mondatot."),
+        ("Olvasd fel az r2 mondatot.", "Olvasd fel a vizsgált mondatot."),
         ("A 13. versben a kapus felel.", "A 13. versben a kapus felel."),
     ],
 )
@@ -273,7 +272,7 @@ def test_d7_stays_strict_without_reclassification():
 
 
 def test_supplements_reach_the_model_but_samples_do_not():
-    bundle = build_system_bundle(PACKAGE, PACKAGE.module("fidelity"), _request(PLAIN))
+    bundle = build_system_bundle(PACKAGE, PACKAGE.module("mentor"), _request(PLAIN))
     assert "mint egy kolléga" in bundle and "BIZONYOSSÁG ÉS ÁLLAPOT" in bundle
     assert "nevezd meg a hiányzó fordítást" in bundle and "az ellenőrizendő fordítást" not in bundle
     for local_only in ("Betsabé", "Most már tudjuk", "megsejtem", "Megtartanám a", "P03", "Károli"):

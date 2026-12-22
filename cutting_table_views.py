@@ -117,6 +117,8 @@ TENSION_OPTIONS: tuple[int, ...] = TENSION_LEVELS
 # elrejtett képi részletek halmaza; az összesített kapcsoló ebből számolódik.
 NO_IMAGE_KEY = "ct_rehearsal_no_image"
 HIDDEN_IMAGES_KEY = "_ct_hidden_images"
+REHEARSAL_SCOPE_KEY = "ct_rehearsal_scope"
+REHEARSAL_SCENE_KEY = "ct_rehearsal_scene"
 READER_SIZE_KEY = "ct_reader_size"
 TRANSIENT_REHEARSAL_KEYS: tuple[str, ...] = (NO_IMAGE_KEY, HIDDEN_IMAGES_KEY)
 
@@ -1200,6 +1202,15 @@ def hidden_image_ids() -> set[str]:
     return set(st.session_state.get(HIDDEN_IMAGES_KEY) or ())
 
 
+def rehearsal_scene_id(copy: Mapping[str, Any]) -> str:
+    """A Halláspróbán most próbált jelenet; üres, ha az egész beszéd."""
+    if st.session_state.get(REHEARSAL_SCOPE_KEY) != "scene":
+        return ""
+    ids = [s["id"] for u in copy.get("units", []) for s in scenes_for_unit(copy, u["id"])]
+    current = st.session_state.get(REHEARSAL_SCENE_KEY)
+    return current if current in ids else (ids[0] if ids else "")
+
+
 def _set_hidden(ids: set[str]) -> None:
     st.session_state[HIDDEN_IMAGES_KEY] = sorted(ids)
 
@@ -1256,7 +1267,7 @@ def render_rehearsal_view(copy: Mapping[str, Any]) -> None:
     copy_id = copy["id"]
     scenes = [(unit, scene) for unit in copy.get("units", []) for scene in scenes_for_unit(copy, unit["id"])]
     unit_numbers = {u["id"]: i for i, u in enumerate(copy.get("units", []), start=1)}
-    scope_key = "ct_rehearsal_scope"
+    scope_key = REHEARSAL_SCOPE_KEY
     if st.session_state.get(scope_key) not in ("full", "scene"):
         st.session_state[scope_key] = "full"
     scope = st.radio(
@@ -1278,7 +1289,7 @@ def render_rehearsal_view(copy: Mapping[str, Any]) -> None:
             )
             for unit, scene in scenes
         }
-        pick_key = "ct_rehearsal_scene"
+        pick_key = REHEARSAL_SCENE_KEY
         if st.session_state.get(pick_key) not in labels:
             st.session_state[pick_key] = next(iter(labels))
         scene_id = st.selectbox("Jelenet", list(labels), format_func=labels.get, key=pick_key)
@@ -1416,6 +1427,8 @@ __all__ = [
     "NOTICE_KEY",
     "NO_IMAGE_KEY",
     "UNIT_PICK_KEY",
+    "VIEW_ARC",
+    "VIEW_GRID",
     "VIEW_ICONS",
     "VIEW_KEY",
     "VIEW_LABELS",
@@ -1424,6 +1437,7 @@ __all__ = [
     "VIEW_SCENES",
     "focused_motif_id",
     "hidden_image_ids",
+    "rehearsal_scene_id",
     "render_arc_view",
     "render_grid_view",
     "render_rehearsal_view",

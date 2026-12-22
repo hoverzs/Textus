@@ -5,7 +5,7 @@ változásjelzés. 2. egység: a munkapéldány négy nézete (Jelenetek,
 Történetív, Képrács, Halláspróba) a `cutting_table_views` modulban. A fül megnyitása semmit nem ír a projektbe, nem fogad el
 javaslatot és nem indít MI-hívást. A shell egyetlen hívófüggvényt kaphat
 (`mentor_generate_fn`), azt is csak a mentor élő módja használja, kizárólag
-a „Kérdezem a mentort” gombra.
+a „Kérdezem” gombra.
 Tartós írás csak a felhasználó gombnyomására történik (munkapéldány
 készítése, aktív munkapéldány váltása).
 
@@ -446,8 +446,7 @@ def _render_copy(
         if view != VIEW_REHEARSAL:
             # A Halláspróba elrejtései látogatásonként átmenetiek.
             reset_rehearsal_state()
-        if mentor_available_in(view, mentor_generate_fn):
-            render_mentor_panel(copy, mentor_generate_fn)
+        render_mentor_panel(copy, view, mentor_generate_fn)
         with st.container(key=f"ct_view_{view}"):
             VIEW_RENDERERS[view](copy)
     _render_new_copy_panel(table, overview)
@@ -466,7 +465,7 @@ def render_cutting_table_shell(*, mentor_generate_fn: Callable[..., Any] | None 
 
     ``mentor_generate_fn``: kizárólag a mentor élő módjához (az alkalmazás
     ``generate_text``-je). A shell maga sosem hívja; a mentor is csak a
-    „Kérdezem a mentort” gombra, és csak ``[mentor] mode = "live"`` mellett.
+    „Kérdezem” gombra, és csak ``[mentor] mode = "live"`` mellett.
     """
     _apply_cutting_table_resync_if_needed()
     st.markdown(CUTTING_TABLE_CSS, unsafe_allow_html=True)
