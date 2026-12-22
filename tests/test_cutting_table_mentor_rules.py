@@ -52,7 +52,7 @@ def test_repository_package_loads_without_errors():
     assert module.visible_word_limit == 100
     assert module.max_variant_sentences == 2
     assert module.min_sources_unless_missing == 1  # D7
-    assert package.rules_version(module) == "0.1.0/fidelity@0.1.0"
+    assert package.rules_version(module) == "0.2.0/fidelity@0.2.0"
 
 
 def test_fidelity_fields_are_narrowed_and_origin_is_allowed_by_d5():

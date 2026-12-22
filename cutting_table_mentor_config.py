@@ -9,7 +9,7 @@ sorrendben:
 
       [mentor]
       mode = "off"                 # off | demo | live
-      model = "gemini-2.5-flash"   # D8: konfigurálható, a végleges választás M5 után
+      model = "gemini-3.6-flash"   # D8: az M5 vakpróba alapján; csak a mentoré
       timeout_s = 45
       daily_limit_shared_key = 15  # D10: induló keret, a kezelése M6
       show_usage = false           # mérési sor a válasz alatt (M5)
@@ -40,7 +40,7 @@ MENTOR_MODE_DEMO = "demo"
 MENTOR_MODE_LIVE = "live"
 MENTOR_MODES: tuple[str, ...] = (MENTOR_MODE_OFF, MENTOR_MODE_DEMO, MENTOR_MODE_LIVE)
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.6-flash"  # kizárólag a mentor modellje
 DEFAULT_TIMEOUT_S = 45
 TIMEOUT_BOUNDS = (10, 120)
 DEFAULT_DAILY_LIMIT_SHARED_KEY = 15

@@ -14,6 +14,8 @@ Alapelvek (00_KEZDD_ITT):
   azonosító lehet;
 - a négy látható mező együtt a modul szókeretén belül; kéretlen
   szövegváltozat elutasítva;
+- pontatlan bibliai idézet, igazolatlan szó szerinti egyezés és belső
+  azonosító nem jelenhet meg (``cutting_table_mentor_quotes``);
 - a motor nem naplóz szöveget.
 """
 
@@ -32,6 +34,7 @@ from cutting_table_mentor_context import (
     count_sentences,
     count_words,
 )
+from cutting_table_mentor_quotes import TEXT_PROBLEMS, TextReview, review_visible_text
 from cutting_table_mentor_rules import (
     INTENT_VARIANT,
     NULLABLE_TEXT_FIELDS,
@@ -76,6 +79,11 @@ TECHNICAL_MESSAGES: dict[str, str] = {
     OUTCOME_PROVIDER: "A szolgáltatás most nem érhető el. A szöveged változatlan.",
     OUTCOME_ERROR: "Váratlan hiba történt. A szöveged változatlan.",
 }
+# Elutasított válasz, amelynek csak az idézetei vagy hivatkozásai hibásak.
+INACCURATE_TEXT_MESSAGE = (
+    "A mentor válaszában pontatlan volt egy idézet vagy hivatkozás, ezért nem jelenítjük meg. "
+    "Kérdezd meg újra. A szöveged változatlan."
+)
 
 
 class MentorCallError(Exception):
@@ -300,6 +308,7 @@ class MentorOutcome:
     message: str = ""
     answer: MentorAnswer | None = None
     problems: tuple[str, ...] = ()
+    notices: tuple[str, ...] = ()  # mérési jelzések: csak kódok, szöveg nélkül
     calls: int = 0
     stamp: Mapping[str, str] = field(default_factory=dict)
 
@@ -308,13 +317,14 @@ class MentorOutcome:
         return self.kind == OUTCOME_OK
 
 
-def _answer_from(obj: Mapping[str, Any], request: MentorRequest) -> MentorAnswer:
+def _answer_from(obj: Mapping[str, Any], request: MentorRequest, review: TextReview) -> MentorAnswer:
+    """A megjelenítendő válasz: a mentor szövege, feloldott azonosítókkal."""
     verses = {v.id: v for v in request.verses}
     target_piece = next(p for p in request.pieces if p.role == ROLE_TARGET)
 
     def _opt(name: str) -> str | None:
-        value = obj[name]
-        return value.strip() if isinstance(value, str) else None
+        value = review.texts.get(name)
+        return value.strip() if value else None
 
     return MentorAnswer(
         status=obj["allapot"],
@@ -322,7 +332,7 @@ def _answer_from(obj: Mapping[str, Any], request: MentorRequest) -> MentorAnswer
         target_id=obj["cel"],
         target_segment_id=target_piece.segment_id,
         sources=tuple(SourceRef(s, verses[s].label, verses[s].text) for s in obj["forrasok"]),
-        observation=obj["megfigyeles"].strip(),
+        observation=_opt("megfigyeles") or "",
         question=_opt("kerdes"),
         trial=_opt("proba"),
         variant=_opt("valtozat"),
@@ -423,11 +433,21 @@ def ask_mentor(
             OUTCOME_INVALID, message=TECHNICAL_MESSAGES[OUTCOME_INVALID], problems=("not_json",), calls=1, stamp=stamp
         )
     problems = validate_response(obj, request, module, package.response_schema)
+    review = review_visible_text(obj, request)
+    problems += review.problems
     if problems:
+        inaccurate = set(problems) <= TEXT_PROBLEMS
         return MentorOutcome(
-            OUTCOME_INVALID, message=TECHNICAL_MESSAGES[OUTCOME_INVALID], problems=tuple(problems), calls=1, stamp=stamp
+            OUTCOME_INVALID,
+            message=INACCURATE_TEXT_MESSAGE if inaccurate else TECHNICAL_MESSAGES[OUTCOME_INVALID],
+            problems=tuple(problems),
+            notices=review.notices,
+            calls=1,
+            stamp=stamp,
         )
-    return MentorOutcome(OUTCOME_OK, answer=_answer_from(obj, request), calls=1, stamp=stamp)
+    return MentorOutcome(
+        OUTCOME_OK, answer=_answer_from(obj, request, review), notices=review.notices, calls=1, stamp=stamp
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -472,6 +492,7 @@ def clear_mentor_state(state: MutableMapping[str, Any]) -> None:
 
 
 __all__ = [
+    "INACCURATE_TEXT_MESSAGE",
     "MAX_STORED_RESULTS",
     "MENTOR_TAB_LABEL",
     "MentorAnswer",

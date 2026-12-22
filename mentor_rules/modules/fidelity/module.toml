@@ -2,9 +2,9 @@
 # Első művelet: „Hű maradtam az igéhez?” a Jelenetekben.
 
 id = "fidelity"
-version = "0.1.0"
+version = "0.2.0"
 title = "Teológiai és exegetikai hűség"
-source_document = "Textus_Mentor_06_Teologiai_es_exegetikai_huseg.md · 0.1"
+source_document = "Textus_Mentor_06_Teologiai_es_exegetikai_huseg.md · 0.1 + bizonyossági és nyelvi kiegészítés · 0.1"
 
 # A kód fordítja konkrét modellre (D8 még nyitott).
 model_tier = "standard"
