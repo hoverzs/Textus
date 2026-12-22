@@ -3,7 +3,9 @@
 1. fejlesztési egység: mellékhatásmentes belépés, menthető munkapéldány és
 változásjelzés. 2. egység: a munkapéldány négy nézete (Jelenetek,
 Történetív, Képrács, Halláspróba) a `cutting_table_views` modulban. A fül megnyitása semmit nem ír a projektbe, nem fogad el
-javaslatot és nem indít MI-hívást; a shell ezért `generate_fn`-t sem kap.
+javaslatot és nem indít MI-hívást. A shell egyetlen hívófüggvényt kaphat
+(`mentor_generate_fn`), azt is csak a mentor élő módja használja, kizárólag
+a „Kérdezem a mentort” gombra.
 Tartós írás csak a felhasználó gombnyomására történik (munkapéldány
 készítése, aktív munkapéldány váltása).
 
@@ -14,7 +16,7 @@ a `cutting_table_data` szerkezetére — ez a modul nem függ tőle.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, MutableMapping
+from typing import Any, Callable, MutableMapping
 
 import streamlit as st
 
@@ -386,20 +388,20 @@ def _render_storage_status(table: dict[str, Any], copy: dict[str, Any]) -> None:
     )
 
 
-def _render_view_switch(copy: dict[str, Any]) -> str:
+def _render_view_switch(copy: dict[str, Any], mentor_generate_fn: Callable[..., Any] | None = None) -> str:
     # Az aktív nézet újbóli érintése ne hagyja üresen a választót.
     if st.session_state.get(VIEW_KEY) not in VIEW_LABELS:
         last = st.session_state.get("_ct_view_last")
         st.session_state[VIEW_KEY] = last if last in VIEW_LABELS else VIEW_SCENES
     st.session_state["_ct_view_last"] = st.session_state[VIEW_KEY]
-    if not mentor_enabled():
+    if not mentor_enabled(mentor_generate_fn):
         # Kikapcsolt mentor (D9): pontosan a mentor nélküli felület.
         return _render_view_choice()
     # A Mentor gomb a választóval egy sorban, jobbra; keskeny kijelzőn a
     # 2×2-es rács alá kerül (CSS: `.st-key-ct_view_row`).
     with st.container(horizontal=True, vertical_alignment="center", gap="small", key="ct_view_row"):
         chosen = _render_view_choice()
-        if mentor_available_in(chosen):
+        if mentor_available_in(chosen, mentor_generate_fn):
             render_mentor_toggle()
     return chosen
 
@@ -419,7 +421,12 @@ def _render_view_choice() -> str:
     return chosen if chosen in VIEW_LABELS else VIEW_SCENES
 
 
-def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOverview) -> None:
+def _render_copy(
+    table: dict[str, Any],
+    copy: dict[str, Any],
+    overview: SourceOverview,
+    mentor_generate_fn: Callable[..., Any] | None = None,
+) -> None:
     render_work_section(
         title="Munkapéldány",
         body=f"Készült: {_copy_label(copy)}",
@@ -435,12 +442,12 @@ def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOv
         # A beszéd egésze egy pillantásra, egyben navigáció — mind a négy
         # nézet fölött. Kártyára kattintva a vázlatpont jelenetei nyílnak meg.
         render_unit_strip(copy)
-        view = _render_view_switch(copy)
+        view = _render_view_switch(copy, mentor_generate_fn)
         if view != VIEW_REHEARSAL:
             # A Halláspróba elrejtései látogatásonként átmenetiek.
             reset_rehearsal_state()
-        if mentor_available_in(view):
-            render_mentor_panel(copy)
+        if mentor_available_in(view, mentor_generate_fn):
+            render_mentor_panel(copy, mentor_generate_fn)
         with st.container(key=f"ct_view_{view}"):
             VIEW_RENDERERS[view](copy)
     _render_new_copy_panel(table, overview)
@@ -451,15 +458,19 @@ def _render_copy(table: dict[str, Any], copy: dict[str, Any], overview: SourceOv
 # ---------------------------------------------------------------------------
 
 
-def render_cutting_table_shell() -> None:
+def render_cutting_table_shell(*, mentor_generate_fn: Callable[..., Any] | None = None) -> None:
     """A Vágóasztal munkafelülete.
 
     Olvasáskor a tartós adatot csak normalizálja (nem írja vissza), így a
     fül megnyitása a projekt tartalmi ujjlenyomatát nem változtatja meg.
+
+    ``mentor_generate_fn``: kizárólag a mentor élő módjához (az alkalmazás
+    ``generate_text``-je). A shell maga sosem hívja; a mentor is csak a
+    „Kérdezem a mentort” gombra, és csak ``[mentor] mode = "live"`` mellett.
     """
     _apply_cutting_table_resync_if_needed()
     st.markdown(CUTTING_TABLE_CSS, unsafe_allow_html=True)
-    if mentor_enabled():
+    if mentor_enabled(mentor_generate_fn):
         st.markdown(MENTOR_CSS, unsafe_allow_html=True)
     render_page_intro(
         title=CUTTING_TABLE_LABEL,
@@ -472,7 +483,7 @@ def render_cutting_table_shell() -> None:
 
     copy = active_working_copy(table)
     if copy is not None:
-        _render_copy(table, copy, overview)
+        _render_copy(table, copy, overview, mentor_generate_fn)
     elif overview.layers:
         _render_start(overview)
     else:

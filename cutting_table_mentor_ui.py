@@ -1,9 +1,11 @@
-"""Vágóasztal — Igehirdetési mentor panel (M3).
+"""Vágóasztal — Igehirdetési mentor panel (M3, élő kapcsolat: M4).
 
 A nézetválasztó sorában egy „Mentor” gomb (D2), amely helyben lenyíló
-panelt nyit. Egyelőre csak a Jelenetek nézetben, csak üzemeltetői
-bekapcsolás után (D9), és ebben a lépésben csak bemutató módban: valódi
-MI-hívás nincs. A panel:
+panelt nyit. Egyelőre csak a Jelenetek nézetben és csak üzemeltetői
+bekapcsolás után (D9). Bemutató módban (``demo``) előre megírt minták
+válaszolnak; élő módban (``live``) a shelltől kapott ``generate_fn``
+(az alkalmazás ``generate_text``-je) az ``LiveMentorCaller`` illesztőn át.
+A panel:
 
 1. a kártyasoron kiválasztott vázlatpont egy részletét veszi célba
    (szükség esetén egyetlen mondatát),
@@ -17,7 +19,7 @@ munkamenet-kulcs, így a meglévő projektváltási törlés viszi.
 from __future__ import annotations
 
 from html import escape
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import streamlit as st
 
@@ -36,15 +38,20 @@ from cutting_table_mentor_context import (
     bible_input_from_snapshot,
     build_request,
 )
+from cutting_table_mentor_config import (
+    MENTOR_MODE_DEMO,
+    MENTOR_MODE_LIVE,
+    MENTOR_MODE_OFF,
+    MentorConfig,
+    mentor_config,
+)
 from cutting_table_mentor_demo import (
     DEMO_CHOICE_LABELS,
     DEMO_CHOICES,
-    MENTOR_MODE_DEMO,
-    MENTOR_MODE_OFF,
     demo_generate_fn,
-    mentor_mode,
 )
 from cutting_table_mentor_engine import ask_mentor, store_answer, visible_answer
+from cutting_table_mentor_live import USAGE_LOG_KEY, LiveMentorCaller, record_usage
 from cutting_table_mentor_rules import (
     INTENT_OBSERVATION,
     INTENT_VARIANT,
@@ -168,16 +175,28 @@ def _package() -> RulePackage:
     return default_rule_package()
 
 
-def mentor_enabled() -> bool:
+GenerateFn = Callable[..., Any]
+
+
+def _mode_for(config: MentorConfig, generate_fn: GenerateFn | None) -> str:
+    """A ténylegesen használható üzemmód. Élő mód csak ismert modellel és
+    átadott hívófüggvénnyel; különben kikapcsolt (nem esik vissza bemutatóra,
+    hogy élesben ne jelenjen meg mintaválasz)."""
+    if config.mode == MENTOR_MODE_LIVE:
+        return MENTOR_MODE_LIVE if config.live_ready and callable(generate_fn) else MENTOR_MODE_OFF
+    return config.mode
+
+
+def mentor_enabled(generate_fn: GenerateFn | None = None) -> bool:
     """Üzemeltetői kapcsoló (D9) és használható szabálycsomag."""
-    if mentor_mode() == MENTOR_MODE_OFF:
+    if _mode_for(mentor_config(), generate_fn) == MENTOR_MODE_OFF:
         return False
     package = _package()
     return package.usable and package.module(MENTOR_MODULE_ID) is not None
 
 
-def mentor_available_in(view: str) -> bool:
-    return view in MENTOR_VIEWS and mentor_enabled()
+def mentor_available_in(view: str, generate_fn: GenerateFn | None = None) -> bool:
+    return view in MENTOR_VIEWS and mentor_enabled(generate_fn)
 
 
 def _toggle_open() -> None:
@@ -413,8 +432,22 @@ def _render_preview(request: MentorRequest, target_id: str) -> None:
             st.markdown(preview_html(request), unsafe_allow_html=True)
 
 
-def _ask(request: MentorRequest, choice: str) -> None:
-    outcome = ask_mentor(_package(), request, demo_generate_fn(request, choice))
+def _ask(
+    request: MentorRequest,
+    choice: str,
+    *,
+    mode: str = MENTOR_MODE_DEMO,
+    config: MentorConfig | None = None,
+    generate_fn: GenerateFn | None = None,
+) -> None:
+    if mode == MENTOR_MODE_LIVE and config is not None and generate_fn is not None:
+        caller = LiveMentorCaller(generate_fn, config)
+        with st.spinner("A mentor olvassa a részletet…"):
+            outcome = ask_mentor(_package(), request, caller)
+        if caller.last_usage is not None:
+            record_usage(st.session_state, caller.last_usage)
+    else:
+        outcome = ask_mentor(_package(), request, demo_generate_fn(request, choice))
     notices = st.session_state.get(NOTICE_KEY)
     notices = dict(notices) if isinstance(notices, dict) else {}
     notices.pop(request.target_segment_id, None)
@@ -436,11 +469,37 @@ def _render_answer(request: MentorRequest) -> None:
         st.markdown(answer_html(answer, request, earlier=relation == STALENESS_TEXT_CHANGED), unsafe_allow_html=True)
 
 
-def render_mentor_panel(copy: Mapping[str, Any]) -> None:
+def usage_html(record: Mapping[str, Any]) -> str:
+    """Üzemeltetői mérési sor (``show_usage``): csak számok."""
+    seconds = f"{int(record.get('latency_ms') or 0) / 1000:.1f}".replace(".", ",")
+
+    def _n(name: str) -> str:
+        return f"{int(record.get(name) or 0):,}".replace(",", " ")
+
+    return (
+        '<div class="ct-mentor-meta ct-mentor-usage">Mérés · '
+        f"{escape(str(record.get('model') or ''))} · {escape(str(record.get('thinking') or ''))} · "
+        f"be {_n('prompt_tokens')} · ki {_n('output_tokens')} · gondolkodás {_n('thoughts_tokens')} · "
+        f"össz {_n('total_tokens')} · {seconds} mp · {escape(str(record.get('status') or ''))}</div>"
+    )
+
+
+def _render_usage(config: MentorConfig) -> None:
+    if not config.show_usage:
+        return
+    log = st.session_state.get(USAGE_LOG_KEY)
+    if isinstance(log, list) and log and isinstance(log[-1], Mapping):
+        st.markdown(usage_html(log[-1]), unsafe_allow_html=True)
+
+
+def render_mentor_panel(copy: Mapping[str, Any], generate_fn: GenerateFn | None = None) -> None:
     """A helyben lenyíló panel — csak ha nyitva van és a nézet engedi."""
     if not st.session_state.get(OPEN_KEY):
         return
-    mode = mentor_mode()
+    config = mentor_config()
+    mode = _mode_for(config, generate_fn)
+    if mode == MENTOR_MODE_OFF:
+        return
     package = _package()
     module = package.module(MENTOR_MODULE_ID)
     question = module.question("scripture_fidelity") if module else None
@@ -500,15 +559,18 @@ def render_mentor_panel(copy: Mapping[str, Any]) -> None:
                     help="Bemutató mód: nincs MI-hívás, a válasz előre megírt minta, "
                     "de ugyanazon az ellenőrzésen megy át, mint az élő válasz.",
                 )
-            if st.button(
+            asked = st.button(
                 "Kérdezem a mentort",
                 key="ct_mentor_ask",
                 type="primary",
                 icon=":material/send:",
                 disabled=request.block is not None,
-            ):
-                _ask(request, choice)
+            )
+        if asked:
+            # Egy kattintás = legfeljebb egy hívás; a motor és az illesztő sem ismétel.
+            _ask(request, choice, mode=mode, config=config, generate_fn=generate_fn)
         _render_answer(request)
+        _render_usage(config)
 
 
 __all__ = [
@@ -525,4 +587,5 @@ __all__ = [
     "preview_html",
     "render_mentor_panel",
     "render_mentor_toggle",
+    "usage_html",
 ]

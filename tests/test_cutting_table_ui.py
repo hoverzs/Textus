@@ -75,10 +75,15 @@ def _movement(key: str, title: str, claim: str) -> dict:
 # --- regisztráció ---------------------------------------------------------------
 
 
-def test_shell_takes_no_generate_fn():
+def test_shell_takes_only_the_optional_mentor_generate_fn():
+    """M4: a shell egyetlen, opcionális, csak kulcsszóval adható hívófüggvényt
+    kap, kizárólag a mentor élő módjához."""
     from cutting_table_ui import render_cutting_table_shell
 
-    assert list(inspect.signature(render_cutting_table_shell).parameters) == []
+    params = inspect.signature(render_cutting_table_shell).parameters
+    assert list(params) == ["mentor_generate_fn"]
+    param = params["mentor_generate_fn"]
+    assert param.kind is inspect.Parameter.KEYWORD_ONLY and param.default is None
 
 
 def test_app_registers_mode_in_order_and_keeps_direct_path():
@@ -87,7 +92,7 @@ def test_app_registers_mode_in_order_and_keeps_direct_path():
     allowed = re.search(r'if st\.session_state\.get\("ui_mode"\) not in \((.*?)\):', src, re.S)
     assert allowed and "CUTTING_TABLE_MODE" in allowed.group(1)
     assert "CUTTING_TABLE_MODE: CUTTING_TABLE_LABEL" in src
-    assert "render_cutting_table_shell()" in src
+    assert "render_cutting_table_shell(mentor_generate_fn=generate_text)" in src
     # Az Igehirdetési műhely közvetlen átadása érintetlen.
     assert "render_writing_desk_shell(generate_fn=generate_text)" in src
 

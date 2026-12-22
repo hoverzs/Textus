@@ -22,9 +22,11 @@ from cutting_table_mentor_engine import (
     OUTCOME_TRUNCATED,
     OUTCOME_WAIT,
     SESSION_RESULTS_KEY,
+    TECHNICAL_MESSAGES,
     ask_mentor,
     build_call_kwargs,
     clear_mentor_state,
+    optional_call_kwargs,
     provider_response_schema,
     store_answer,
     validate_response,
@@ -263,10 +265,40 @@ def test_optional_parameters_are_passed_only_when_supported():
 
     assert ask_mentor(PACKAGE, request, flexible).ok
     assert seen["thinking_budget"] == MODULE.thinking_budget
-    assert seen["retry_on_timeout"] is False
+    assert seen["allow_retries"] is False
+    assert seen["use_cache"] is False
 
     fake = FakeGenerate(response())  # a mai generate_text aláírása
     assert ask_mentor(PACKAGE, request, fake).ok
+
+
+def test_optional_kwargs_minus_thinking_exist_in_generate_text():
+    """Az ``allow_retries`` és a ``use_cache`` a valódi generate_text
+    paramétere; a ``thinking_budget``-et csak az élő illesztő érti."""
+    tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
+    func = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "generate_text")
+    params = {a.arg for a in func.args.args + func.args.kwonlyargs}
+    optional = set(optional_call_kwargs(MODULE)) - {"thinking_budget"}
+    assert optional <= params
+    assert "thinking_budget" not in params
+
+
+def test_call_error_from_the_caller_becomes_a_technical_outcome():
+    from cutting_table_mentor_engine import OUTCOME_BUSY, MentorCallError
+
+    state, _cid, refs = build_state()
+    request = make_request(state, refs)
+    calls = []
+
+    def failing(prompt, **kwargs):
+        calls.append(1)
+        raise MentorCallError(OUTCOME_BUSY)
+
+    outcome = ask_mentor(PACKAGE, request, failing)
+    assert outcome.kind == OUTCOME_BUSY and outcome.answer is None
+    assert outcome.message == TECHNICAL_MESSAGES[OUTCOME_BUSY]
+    assert calls == [1] and outcome.calls == 1
+    assert MentorCallError("ismeretlen").kind == "provider_error"
 
 
 def test_call_kwargs_exist_in_the_real_generate_text_signature():

@@ -14,6 +14,7 @@ from cutting_table_mentor_demo import (
     DEMO_INVALID,
     MENTOR_MODE_DEMO,
     MENTOR_MODE_ENV,
+    MENTOR_MODE_LIVE,
     MENTOR_MODE_OFF,
     demo_answer,
     demo_generate_fn,
@@ -46,7 +47,8 @@ PACKAGE = default_rule_package()
         ({}, {}, MENTOR_MODE_OFF),
         ({"mentor": {"mode": "demo"}}, {}, MENTOR_MODE_DEMO),
         ({"mentor": {"mode": "DEMO "}}, {}, MENTOR_MODE_DEMO),
-        ({"mentor": {"mode": "live"}}, {}, MENTOR_MODE_OFF),  # M4 előtt nincs élő mód
+        # M4: az élő mód értéke felismert; használni csak hívófüggvénnyel lehet.
+        ({"mentor": {"mode": "live"}}, {}, MENTOR_MODE_LIVE),
         ({"mentor": {"mode": "igen"}}, {}, MENTOR_MODE_OFF),
         ({"mentor": "demo"}, {}, MENTOR_MODE_OFF),
         ({"mentor": {"mode": "demo"}}, {MENTOR_MODE_ENV: "off"}, MENTOR_MODE_OFF),
@@ -191,6 +193,7 @@ def _html(at: AppTest) -> str:
 
 def test_switched_off_mentor_leaves_the_cutting_table_unchanged(monkeypatch):
     monkeypatch.delenv(MENTOR_MODE_ENV, raising=False)
+    # "live" hívófüggvény nélkül (a shell itt nem kap generate_fn-t) = kikapcsolva.
     for mode in (None, "off", "live"):
         at = _app(mode)
         assert not at.exception

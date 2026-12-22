@@ -62,6 +62,8 @@ OUTCOME_TRUNCATED = "truncated"
 OUTCOME_TIMEOUT = "timeout"
 OUTCOME_WAIT = "wait"
 OUTCOME_PROVIDER = "provider_error"
+OUTCOME_BUSY = "busy"
+OUTCOME_NO_KEY = "no_key"
 OUTCOME_ERROR = "error"
 
 TECHNICAL_MESSAGES: dict[str, str] = {
@@ -69,9 +71,22 @@ TECHNICAL_MESSAGES: dict[str, str] = {
     OUTCOME_TRUNCATED: "A mentor válasza félbeszakadt. Kérdezd meg újra. A szöveged változatlan.",
     OUTCOME_TIMEOUT: "A szolgáltatás most nem válaszolt időben. A szöveged változatlan.",
     OUTCOME_WAIT: "Várj néhány másodpercet, és kérdezd meg újra.",
+    OUTCOME_BUSY: "A szolgáltatás most túlterhelt. Próbáld újra később. A szöveged változatlan.",
+    OUTCOME_NO_KEY: "A mentorhoz nincs beállítva MI-kulcs. A szöveged változatlan.",
     OUTCOME_PROVIDER: "A szolgáltatás most nem érhető el. A szöveged változatlan.",
     OUTCOME_ERROR: "Váratlan hiba történt. A szöveged változatlan.",
 }
+
+
+class MentorCallError(Exception):
+    """A hívóréteg (pl. az élő illesztő) jelzi vele a technikai kimenetelt.
+
+    ``kind`` a ``TECHNICAL_MESSAGES`` egyik kulcsa; a kivétel szöveget
+    nem hordoz, a felület a rögzített üzenetet mutatja."""
+
+    def __init__(self, kind: str) -> None:
+        super().__init__(kind)
+        self.kind = kind if kind in TECHNICAL_MESSAGES else OUTCOME_PROVIDER
 
 
 # ---------------------------------------------------------------------------
@@ -325,9 +340,10 @@ def _classify_provider_text(text: str) -> str:
 
 
 def _supported_kwargs(generate_fn: Callable[..., Any], wanted: Mapping[str, Any]) -> dict[str, Any]:
-    """Csak a hívó által ismert kulcsszavas paramétereket adjuk át, így a
-    későbbi ``thinking_budget`` / ``retry_on_timeout`` bővítés (M4) a motor
-    módosítása nélkül életbe lép, addig pedig nem okoz hibát."""
+    """Csak a hívó által ismert kulcsszavas paramétereket adjuk át: a
+    ``thinking_budget``-et például csak az élő illesztő érti (ő fordítja a
+    modellnek megfelelő ``thinkingConfig``-ra), egy egyszerű tesztfüggvény
+    vagy a bemutató válaszadó pedig hiba nélkül figyelmen kívül hagyja."""
     try:
         params = inspect.signature(generate_fn).parameters
     except (TypeError, ValueError):
@@ -351,6 +367,19 @@ def build_call_kwargs(module: MentorModule, package: RulePackage, request: Mento
     }
 
 
+def optional_call_kwargs(module: MentorModule) -> dict[str, Any]:
+    """A hívó által opcionálisan értett paraméterek.
+
+    - ``thinking_budget``: a modul gondolkodási kerete; a modellhez illő
+      formára az élő illesztő fordítja.
+    - ``allow_retries=False``: egy „Kérdezem” = egy kísérlet; időtúllépés,
+      túlterhelés vagy szerverhiba után sincs automatikus ismétlés.
+    - ``use_cache=False``: egy korábban elutasított (érvénytelen) válasz
+      ismételt kérdezéskor se jöjjön vissza a gyorsítótárból.
+    """
+    return {"thinking_budget": module.thinking_budget, "allow_retries": False, "use_cache": False}
+
+
 def ask_mentor(
     package: RulePackage,
     request: MentorRequest,
@@ -369,10 +398,14 @@ def ask_mentor(
 
     prompt = build_prompt(question, request, module)
     kwargs = build_call_kwargs(module, package, request)
-    optional = {"thinking_budget": module.thinking_budget, "retry_on_timeout": False}
-    call_kwargs = {**_supported_kwargs(generate_fn, kwargs), **_supported_kwargs(generate_fn, optional)}
+    call_kwargs = {
+        **_supported_kwargs(generate_fn, kwargs),
+        **_supported_kwargs(generate_fn, optional_call_kwargs(module)),
+    }
     try:
         raw = generate_fn(prompt, **call_kwargs)
+    except MentorCallError as exc:
+        return MentorOutcome(exc.kind, message=TECHNICAL_MESSAGES[exc.kind], calls=1, stamp=stamp)
     except Exception:  # noqa: BLE001 — a felületnek mindenképp válasz kell, szöveg nélkül
         return MentorOutcome(OUTCOME_ERROR, message=TECHNICAL_MESSAGES[OUTCOME_ERROR], calls=1, stamp=stamp)
 
@@ -442,10 +475,13 @@ __all__ = [
     "MAX_STORED_RESULTS",
     "MENTOR_TAB_LABEL",
     "MentorAnswer",
+    "MentorCallError",
     "MentorOutcome",
     "OUTCOME_BLOCKED",
+    "OUTCOME_BUSY",
     "OUTCOME_ERROR",
     "OUTCOME_INVALID",
+    "OUTCOME_NO_KEY",
     "OUTCOME_OK",
     "OUTCOME_PROVIDER",
     "OUTCOME_TIMEOUT",
@@ -459,6 +495,7 @@ __all__ = [
     "build_prompt",
     "build_system_bundle",
     "clear_mentor_state",
+    "optional_call_kwargs",
     "provider_response_schema",
     "store_answer",
     "validate_response",

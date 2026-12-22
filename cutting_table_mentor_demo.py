@@ -1,34 +1,29 @@
-"""Vágóasztal mentor — üzemeltetői kapcsoló (D9) és bemutató mód.
+"""Vágóasztal mentor — bemutató mód.
 
-A mentor üzemmódját az üzemeltető állítja, a felhasználó nem:
-
-* ``TEXTUS_MENTOR_MODE`` környezeti változó (helyi futtatáshoz), ennek
-  hiányában
-* ``[mentor] mode`` a Streamlit-titkokban (éles környezet).
-
-Értékek: ``off`` (alapértelmezés, és minden ismeretlen érték is ez),
-``demo`` (bemutató: a felület működik, de MI-hívás nincs, a válaszok előre
-megírt minták). Az élő mód (``live``) az M4 lépésben érkezik; addig az is
-``off``-ként viselkedik. Kikapcsolt állapotban a Vágóasztal felülete
-pontosan a mentor nélküli változat.
+Az üzemmód (D9: ``off`` / ``demo`` / ``live``) feloldása a
+``cutting_table_mentor_config`` modulban él; a régi nevek innen is
+importálhatók.
 
 A bemutató válaszadó ugyanazon a motoron és válaszellenőrzésen megy át,
-mint a későbbi élő hívás, így a felület minden ágát (négy állapot,
-technikai hiba) valódi kódúton mutatja be. Hálózatot nem használ.
+mint az élő hívás, így a felület minden ágát (négy állapot, technikai
+hiba) valódi kódúton mutatja be. Hálózatot nem használ.
 """
 
 from __future__ import annotations
 
 import json
-import os
-from typing import Any, Callable, Mapping
+from typing import Any, Callable
 
+from cutting_table_mentor_config import (
+    MENTOR_MODE_DEMO,
+    MENTOR_MODE_ENV,
+    MENTOR_MODE_LIVE,
+    MENTOR_MODE_OFF,
+    MENTOR_MODES,
+    mentor_mode,
+    resolve_mentor_mode,
+)
 from cutting_table_mentor_context import MentorRequest
-
-MENTOR_MODE_ENV = "TEXTUS_MENTOR_MODE"
-MENTOR_MODE_OFF = "off"
-MENTOR_MODE_DEMO = "demo"
-MENTOR_MODES: tuple[str, ...] = (MENTOR_MODE_OFF, MENTOR_MODE_DEMO)
 
 DEMO_INVALID = "invalid"
 DEMO_CHOICES: tuple[str, ...] = (
@@ -45,43 +40,6 @@ DEMO_CHOICE_LABELS: dict[str, str] = {
     "hianyos_forras": "Hiányzó forrás",
     DEMO_INVALID: "Technikai hiba (értelmezhetetlen válasz)",
 }
-
-
-def _normalize(value: Any) -> str:
-    mode = str(value or "").strip().lower()
-    return mode if mode in MENTOR_MODES else MENTOR_MODE_OFF
-
-
-def resolve_mentor_mode(
-    secrets: Mapping[str, Any] | None = None,
-    environ: Mapping[str, str] | None = None,
-) -> str:
-    """Az üzemmód tiszta függvényként (tesztelhető). A környezeti változó
-    elsőbbséget élvez; minden hiba vagy ismeretlen érték ``off``."""
-    env = os.environ if environ is None else environ
-    raw_env = str(env.get(MENTOR_MODE_ENV) or "").strip()
-    if raw_env:
-        return _normalize(raw_env)
-    try:
-        section = (secrets or {}).get("mentor")
-        if isinstance(section, Mapping):
-            return _normalize(section.get("mode"))
-    except Exception:  # noqa: BLE001 - hiányzó/sérült titokfájl: kikapcsolva
-        return MENTOR_MODE_OFF
-    return MENTOR_MODE_OFF
-
-
-def mentor_mode() -> str:
-    """Az aktuális üzemmód a futó Streamlit-alkalmazásban."""
-    try:
-        import streamlit as st
-
-        secrets: Mapping[str, Any] | None = st.secrets
-        # Titokfájl nélkül a hozzáférés kivételt dob: ez is ``off``.
-        secrets.get("mentor")  # type: ignore[union-attr]
-    except Exception:  # noqa: BLE001
-        secrets = None
-    return resolve_mentor_mode(secrets)
 
 
 # ---------------------------------------------------------------------------
@@ -161,6 +119,7 @@ __all__ = [
     "MENTOR_MODES",
     "MENTOR_MODE_DEMO",
     "MENTOR_MODE_ENV",
+    "MENTOR_MODE_LIVE",
     "MENTOR_MODE_OFF",
     "demo_answer",
     "demo_generate_fn",
