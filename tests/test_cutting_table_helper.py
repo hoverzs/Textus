@@ -19,7 +19,7 @@ import cutting_table_helper as helper
 import cutting_table_helper_ui as helper_ui
 from cutting_table_data import CUTTING_TABLE_KEY, normalize_cutting_table, unit_segments
 from cutting_table_helper_demo import demo_generate_fn
-from cutting_table_ideas import IdeaContext, method_cards, split_verses, suggest
+from cutting_table_ideas import IdeaContext, current_version, method_cards, methods, split_verses, suggest
 from cutting_table_mentor_context import BibleInput
 from cutting_table_mentor_engine import TECHNICAL_MESSAGES, MentorCallError
 from sermon_workshop_data import SERMON_WORKSHOP_KEY, get_default_sermon_workshop
@@ -135,6 +135,75 @@ def test_leaving_the_sentence_alone_is_a_valid_answer():
     assert outcome.ok and outcome.answer.keep and outcome.answer.variants == ()
 
 
+def test_language_help_and_leaving_it_need_no_source():
+    plain = [_variant("Előbb nyílik az ajtó, és csak utána kérünk.", "kep_nelkul")]
+    assert _ask(osszefugges="A mondatod így rövidebb, és egyszeri hallásra is követhető.", forrasok=[], valtozatok=plain).ok
+    assert _ask(forrasok=[], hagyd_igy=True, valtozatok=[]).ok
+    # saját mondat nélkül az ige megszólalása is elég lehet
+    assert _ask(_request(thought="", spoken="", other_thoughts=[]), hagyd_igy=True, valtozatok=[], kartya=None, kartya_kapcsolat=None).ok
+
+
+def test_without_scripture_the_sentence_itself_is_worked_on():
+    request = _request(bible=BibleInput())
+    assert request.ok and request.kinds[-1] == "kep_nelkul" and not {"ige_szavaival", "ige_kepe"} & set(request.kinds)
+    assert "a módszert a lelkész saját mondatára alkalmazd" in helper.build_system_bundle(request)
+    answer = _ask(request, osszefugges="Rövidebben könnyebb követni.", forrasok=[], valtozatok=[_variant("Előbb nyílik az ajtó.", "kep_nelkul")])
+    assert answer.ok, answer.problems
+
+
+def test_quotes_are_called_checked_only_when_there_was_one():
+    assert not _ask().answer.quotes_checked
+    assert _ask(osszefugges="Péter ezt kérdezi: „Van itt valaki?” Anna az ajtónál áll.").answer.quotes_checked
+
+
+def test_a_modern_scene_needs_a_method_that_asks_for_it():
+    base = _request().chosen
+    own_sentence = replace(base, method="jelzo", card="mozdulat", anchor_kind="A szövegedből")
+    assert "elkepzelt" not in _request(shown=own_sentence).kinds
+    for name in ("parhuzam", "sajat_kep", "sajat_hasonlat"):
+        assert "elkepzelt" in _request(shown=replace(base, method=name, card=methods()[name]["kartya"])).kinds
+
+
+def test_the_instruction_names_every_field_and_kind():
+    text = helper._instruction()
+    assert all(f"- {name} — " in text or f"{name} és" in text or f"és {name} — " in text for name in helper._FIELDS)
+    assert all(f"{kind} = " in text for kind in helper.VARIANT_KINDS)
+
+
+def _after_edit(method: str, before: dict, after: dict):
+    """A ``before`` szövegre épülő ötlet kérése, miután a kártya ``after`` lett."""
+    verses = split_verses(STORY, "Lk 1,1-4")
+
+    def ctx(values):
+        return IdeaContext(reference="Lk 1,1-4", book="LUK", chapter=1, verses=verses, **values)
+
+    shown = next(i for i in suggest(ctx(before)) if i.method == method)
+    ideas = suggest(ctx(after))
+    now = current_version(shown, ideas, ctx(after))
+    values = {"thought": "", "spoken": "", **after}
+    return shown, _request(ideas=ideas, shown=now, other_thoughts=[], main_idea="", **values)
+
+
+def test_a_deleted_sentence_is_not_sent_with_the_old_idea():
+    old = "Isten kegyelme megfogja a kezünket."
+    shown, request = _after_edit("fogalom", {"thought": old}, {"thought": "Valaki kinyitja nekünk az ajtót."})
+    prompt = helper.build_prompt(request)
+    assert "kegyelem" in shown.advice and request.ok and request.chosen.id == shown.id
+    assert "kegyelem" not in prompt and "Tanács" not in prompt and shown.anchor in prompt  # az ige részlete megmaradt
+    assert "kegyelem" not in helper_ui.sent_html(request)
+
+
+def test_a_usable_method_moves_on_to_the_present_sentence():
+    shown, request = _after_edit("jelzo", {"spoken": "Ez megható pillanat volt."}, {"spoken": "Ez gyönyörű történet lett."})
+    assert "megható" in shown.advice and "megható" not in helper.build_prompt(request)
+    assert "gyönyörű" in request.chosen.advice and request.chosen.id == shown.id
+
+
+def test_an_idea_without_any_support_left_stops_the_request():
+    _shown, request = _after_edit("jelzo", {"spoken": "Ez megható pillanat volt."}, {"spoken": "Anna ajtót nyit."})
+    assert not request.ok and request.base.block.message == helper.IDEA_LOST
+
+
 def _variant(text: str, kind: str = "ige_szavaival") -> dict:
     return {"jelleg": kind, "szoveg": text}
 
@@ -146,6 +215,7 @@ def _variant(text: str, kind: str = "ige_szavaival") -> dict:
         ({"osszefugges": "Ugyanez áll a Jn 10,9 versben is."}, "reference_unsent"),
         ({"forrasok": ["v9"]}, "source_unknown"),
         ({"forrasok": []}, "sources_required"),
+        ({"forrasok": [], "valtozatok": [_variant("Kinyílik az ajtó.", "kep_nelkul")], "kep_hatara": "Az ige itt többet mond."}, "sources_required"),
         ({"modszer": "reszlet"}, "fields"),
         ({"valtozatok": [_variant("Képzeld el, hogy ma nyílik egy ajtó.", "elkepzelt")]}, "kind_not_for_method"),
         ({"valtozatok": []}, "variant_count"),
@@ -327,8 +397,6 @@ def test_answer_belongs_to_the_shown_idea_and_its_method():
 
 
 def test_every_method_gets_its_own_card_kinds_and_demo_answer():
-    from cutting_table_ideas import methods
-
     base = _request().chosen
     for name, method in methods().items():
         idea = replace(base, id=f"{name}:x", method=name, title=method["cim"], card=method["kartya"])
@@ -336,7 +404,7 @@ def test_every_method_gets_its_own_card_kinds_and_demo_answer():
         bundle = helper.build_system_bundle(request)
         assert method_cards()[method["kartya"]]["szabaly"] in bundle
         kinds = helper.response_schema(request)["properties"]["valtozatok"]["items"]["properties"]["jelleg"]["enum"]
-        assert kinds == list(request.kinds) and ("elkepzelt" in kinds) == (method["kartya"] == "parhuzam")
+        assert kinds == list(request.kinds) and ("elkepzelt" in kinds) == method.get("mai", False)
         outcome = helper.ask_helper(request, demo_generate_fn(request))
         assert outcome.ok and outcome.answer.method_title == method["cim"], (name, outcome.problems)
 
@@ -380,3 +448,18 @@ def test_private_notes_never_reach_the_request():
     sent = page[page.index('<div class="ct-helper-sent">') :].split('<div class="ct-helper-note">')[0]
     assert MAIN_IDEA in sent
     assert not [name for name, probe in PROBES.items() if probe.split()[0] in sent]
+
+
+def test_earlier_answer_stays_readable_when_the_idea_lost_its_support():
+    at = _app()
+    unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
+    at.text_area(key=f"ct_say_{unit_id}").input("Ez megható pillanat volt.").run(timeout=90)
+    for _ in range(20):
+        if _chosen_idea(at) == methods()["jelzo"]["cim"]:
+            break
+        _button(at, "ct_idea_next").click().run(timeout=90)
+    _button(at, "ct_helper_ask").click().run(timeout=90)
+    at.text_area(key=f"ct_say_{unit_id}").input("Anna ajtót nyit.").run(timeout=90)
+    page = _html(at)
+    assert _button(at, "ct_helper_ask") is None and helper.IDEA_LOST in page
+    assert "Összefüggés" in page and "azóta változott" in page and _button(at, "ct_idea_next") is not None

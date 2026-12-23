@@ -49,11 +49,15 @@ _SAMPLES = (
         "Lk 15,",
         "lanc",
         "futott",
-        (20, 21),
-        "Az apa öt mozdulata egyetlen versben fut végig. A fiú csak a következő versben szólal meg. "
-        "A sorrend magában elmondja, ki indult előbb.",
-        (("ige_szavaival", "Meglátta. Megszánta. Futott. A nyakába borult. Megcsókolta. A fiú még egy szót sem szólt."),),
-        "A fiú ekkor már úton volt hazafelé. Ne mondd úgy, mintha el sem indult volna.",
+        (17, 18, 19, 20, 21),
+        "A fiú a 17–20. versben magába száll és elindul hazafelé. Az apja a 20. versben átöleli, a fiú pedig "
+        "a 21. versben mondja el neki, hogy vétkezett. Itt azt tudod megmutatni, hogy az ölelés megelőzi a kimondott vallomást.",
+        (
+            (
+                "ige_szavaival",
+                "Megszánta, elébe futott, átölelte és megcsókolta. Mikor mondja el a fiú az apjának, hogy vétkezett? Az ölelés után.",
+            ),
+        ),
     ),
     _Sample(
         "Lk 15,",
@@ -70,8 +74,8 @@ _SAMPLES = (
         "parhuzam",
         "kegyelem",
         (20,),
-        "A kegyelem itt abból látszik, hogy az apa indul el előbb, amikor a fia még távol van. Mai helyzet akkor "
-        "illik mellé, ha abban is az lép először, akit megbántottak.",
+        "A fiú már úton van, de a találkozásban az apa lép először: elébe fut. Mai helyzet akkor illik mellé, "
+        "ha abban is az mozdul előbb, akit megbántottak.",
         (
             (
                 "elkepzelt",
@@ -97,7 +101,7 @@ _SAMPLES = (
         (16, 22),
         "A távoli vidéken senki sem ad neki. Otthon az apja adat rá ruhát, gyűrűt és sarut. "
         "Az üres hely előkészíti, amit később kap.",
-        (("ige_szavaival", "Éhes volt, és senki sem adott neki. Otthon nem is kér, és már hozzák a ruhát."),),
+        (("ige_szavaival", "Éhes volt, és senki sem adott neki. Otthon az apja szól, hogy hozzák a ruhát, és adják rá."),),
     ),
     _Sample(
         "Mk 4,",

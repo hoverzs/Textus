@@ -978,6 +978,30 @@ def suggest(ctx: IdeaContext) -> tuple[Idea, ...]:
     return tuple(ideas)
 
 
+# Ezek a módszerek a lelkész bármely mostani mondatával tovább dolgozhatnak.
+_FOLLOWS_THE_TEXT = frozenset({"gondolat_ellentet", "jelzo", "parhuzam", "sajat_hasonlat", "szunet", "vetites"})
+
+
+def current_version(idea: Idea, ideas: tuple[Idea, ...], ctx: IdeaContext) -> Idea | None:
+    """A látható ötlet úgy, ahogyan a kártya mostani szövegére érvényes.
+
+    A lelkész mondatára épülő ötlet szerkesztés után is a képernyőn marad.
+    Ami belőle már törölt szövegre épül, az itt kimarad; ``None``, ha a
+    módszernek nincs többé mire támaszkodnia."""
+    listed = next((i for i in ideas if i.id == idea.id), None)
+    if listed or not idea.own:
+        return listed or idea
+    hits = [h for h in _Reader(ctx).read() if h.method == idea.method]
+    hit = next((h for h in hits if f"{h.method}:{h.key}" == idea.id), None)
+    if hit is None and idea.method == "fogalom":
+        # Az ige részlete megmaradt, csak a tanácsban idézett szó veszett el.
+        return replace(idea, advice="") if ctx.thought.strip() or ctx.spoken.strip() else None
+    if hit is None and idea.method in _FOLLOWS_THE_TEXT:
+        own = [h for h in hits if h.kind not in ("Az igéből", "")]
+        hit = max(own, key=lambda h: h.score, default=None)
+    return replace(_build(hit, None), id=idea.id) if hit else None
+
+
 # Ezeknél a kapaszkodó a motor saját összefoglalása, nem idézet.
 _DESCRIBED = frozenset({"nezopont", "motivum", "lathato", "lanc", "targy_utja", "ellentetpar", "kerdessor"})
 
@@ -1030,6 +1054,7 @@ __all__ = [
     "IdeaContext",
     "OWN_SOURCE",
     "Verse",
+    "current_version",
     "examples",
     "lemmas",
     "lexicon",

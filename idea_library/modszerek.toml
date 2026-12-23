@@ -5,6 +5,8 @@
 # jelenik meg (összecsukva), ha a témája egyezik azzal, amit a motor talált.
 # Helyőrzők: {szo} a talált szó, {masik} a másik találat, {elso} és {masodik}
 # szó szerinti részletek, {hely1} és {hely2} „a 20. versben”.
+# mai = true: a tanács mai jelenetet kér, vagy a lelkész saját képéből indul; csak
+# ezeknél adhat az MI-segéd elképzelt mai példát.
 
 # --- kapcsolatok az igén belül (cutting_table_relations.py) ---
 
@@ -24,9 +26,9 @@ kartya = "motivum"
 tanacs = "Ezek a szavak többször is elhangzanak. Ne foglald össze őket, hanem mondd ki minden alkalommal ugyanúgy. Figyeld meg, ki mondja, és mi változott körülötte két elhangzás között."
 
 [lanc]
-cim = "Mozdulatról mozdulatra"
+cim = "Mozzanatról mozzanatra"
 kartya = "mozdulat"
-tanacs = "{Szo} mozdulat követi egymást egyetlen versben. Mondd ki őket külön-külön, rövid mondatokban, ugyanebben a sorrendben. Jelzőt és magyarázatot ne tegyél közéjük: a sorrend elmondja, amit kell."
+tanacs = "{Szo} mozzanat követi egymást egyetlen versben. Mondd ki őket külön-külön, rövid mondatokban, ugyanebben a sorrendben. Magyarázatot ne tegyél közéjük. Ha az ige érzést is megnevez, az is maradjon a helyén."
 
 [targy_utja]
 cim = "Egy tárgy útja"
@@ -56,7 +58,7 @@ tanacs = "Ne rövidítsd le ezt a sort. Mondd ki tagonként, egyenletes tempóba
 [hiany]
 cim = "Aki vagy ami hiányzik"
 kartya = "elhallgatas"
-tanacs = "Az ige itt azt mondja el, ami nem történik meg. Mutasd meg az üres helyet: kinek kellett volna szólnia, adnia vagy ott lennie? Tedd fel kérdésként, és ne töltsd ki képzelt válasszal."
+tanacs = "Az ige itt azt mondja el, ami nem történik meg. Mutasd meg az üres helyet: ki nem szól, ki nem ad, ki nincs ott? Csak azt mondd ki, amit az ige megmutat, a többit hagyd meg kérdésnek."
 
 [odafordulas]
 cim = "Amikor a beszédből imádság lesz"
@@ -73,6 +75,7 @@ tanacs = "A gondolatod fogalommal mondja: {szo}. Az ige itt valami láthatót ad
 [sajat_hasonlat]
 cim = "A te képed és az ige képe"
 kartya = "hasonlat"
+mai = true
 tanacs = "Saját képet választottál. Mondd ki magadnak, melyik egy ponton segít, és hol mondana már mást, mint az ige. Ha az ige is ad képet, próbáld el egyszer azzal is, és hasonlítsd össze a kettőt."
 
 [gondolat_ellentet]
@@ -95,7 +98,7 @@ tanacs = "Állj most annak a helyére, akiről ritkábban esik szó: {szo}. Mit 
 [hallhato]
 cim = "Kezdd azzal, ami hallatszik"
 kartya = "hang"
-tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Mondd meg, honnan jön, és ki hallja. Utána tarts egy rövid csendet."
+tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Csak azt mondd el róla, amit az ige is elárul: mi vagy ki szólal meg, és ki hallja. Utána tarts egy rövid csendet."
 
 [hallhato.szavak]
 "csend" = "Itt a csend is beszél: „{szo}”. Mondd el, mi hallgat el, aztán hagyd, hogy a gyülekezet is hallja ezt a csendet, mielőtt továbbmész."
@@ -118,7 +121,8 @@ tanacs = "Itt maga az ige ad képet. Bontsd ki ezt, mielőtt újat keresnél. D�
 [parhuzam]
 cim = "Hétköznapi párhuzam"
 kartya = "parhuzam"
-tanacs = "Előbb az igében keresd meg, miből látszik ez: {szo}. Ki teszi meg az első lépést? Mai helyzetet csak akkor hozz mellé, ha abban is ugyanez az ember kezdi."
+mai = true
+tanacs = "Előbb az igében keresd meg, miből látszik ez: {szo}. Utána keress olyan mai helyzetet, amely ebben az egy vonásban hasonlít rá. Ha az a lényeg, ki teszi meg az első lépést, a párhuzamban is ő tegye meg."
 
 [kerdes]
 cim = "Az ige kérdése"
@@ -133,7 +137,7 @@ tanacs = "Állj meg a megszólítás előtt: „{szo}”. Mondd el, ki hallotta 
 [kimerevites]
 cim = "Kimerevített pillanat"
 kartya = "latvany"
-tanacs = "Állítsd meg itt a történetet, mint egy filmkockát. Ki hol van ebben a pillanatban, és merre mozdul? Mondj róla egy mondatot jelen időben, és csak aztán menj tovább."
+tanacs = "Állítsd meg itt a történetet, mint egy filmkockát. Az ige szerint ki hol van ebben a pillanatban, és merre mozdul? Mondj róla egy mondatot jelen időben, és csak aztán menj tovább."
 
 [lathato]
 cim = "Látható és láthatatlan"
@@ -153,11 +157,13 @@ tanacs = "Az ige itt két dolgot állít szembe egymással. Mondd el egymás mel
 [felszolitas]
 cim = "A felszólítás egyetlen napon"
 kartya = "kozvetlen"
-tanacs = "Az ige itt kér valamit: „{szo}”. Mutasd meg egyetlen napon, egyetlen ember életében, hol kezdődne el. Egy jelenet többet ér, mint egy lista."
+mai = true
+tanacs = "Az ige itt kér valamit: „{szo}”. Előbb mondd ki közvetlenül, és hagyj utána csendet. Ha jelenet is kell mellé, mutasd meg egyetlen napon, egyetlen ember életében, hol kezdődne el."
 
 [sajat_kep]
 cim = "A már kiválasztott kép"
 kartya = "motivum"
+mai = true
 tanacs = "Ezt a képet egyszer már kiválasztottad. Adj hozzá egyetlen igét, amely megmutatja, mi történik benne, és olvasd fel így, magyarázat nélkül."
 
 [vazlat_irany]
@@ -168,7 +174,7 @@ tanacs = "Ezt az irányt a vázlatod már megadta. Írd le egyetlen jelenetként
 [jelzo]
 cim = "Mozdulat a jelző helyett"
 kartya = "mozdulat"
-tanacs = "Ezt írtad: „{szo}”. Próbálj ki mellette egy megfigyelhető mozdulatot, aztán olvasd fel a jelző nélkül is. Szükség van még rá?"
+tanacs = "Ezt írtad: „{szo}”. Próbálj ki mellette egy megfigyelhető mozdulatot, aztán olvasd fel a jelző nélkül is. Ha a jelző hordoz valamit, ami nélküle elveszne, tartsd meg."
 
 [szunet]
 cim = "Hol vennél levegőt?"
@@ -183,6 +189,7 @@ tanacs = "A szövegedben ez áll: „{szo}”. Mondd ki azt is, mire mutatnál, 
 [altalanos]
 cim = "Indulj egyetlen cselekvéssel"
 kartya = "reszlet"
+mai = true
 tanacs = "Képzeld el, hol találkozik valaki ezzel a kérdéssel hétfő reggel. Kezdd egyetlen mozdulattal, amelyet a hallgató maga elé tud képzelni."
 
 [altalanos_nezopont]

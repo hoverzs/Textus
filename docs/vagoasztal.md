@@ -56,14 +56,16 @@ A fül legtetején áll (a Halláspróbában nem), és kártya vagy vázlat nél
 
 ## MI-segéd
 
-**A látható ötletet dolgozza ki, annak a módszerével.** Módszert az MI nem választ, a válaszában nincs is ilyen mező: a kérésben egyetlen módszerkártya megy át, a módszer nevét és forrását a program írja ki az ötletről. A változat jellege is a módszerhez kötött (`HelperRequest.kinds`): mai jelenet csak a párhuzamnál vagy a lelkész saját képénél adható. A válasz az ötletéhez tartozik, lapozáskor eltűnik vele, visszalépéskor új kérés nélkül újra látszik.
+**A látható ötletet dolgozza ki, annak a módszerével.** Módszert az MI nem választ, a válaszában nincs is ilyen mező: a kérésben egyetlen módszerkártya megy át, a módszer nevét és forrását a program írja ki az ötletről. A változat jellege is a módszerhez kötött (`HelperRequest.kinds`): mai példa csak ott adható, ahol az ötlet maga kéri, vagy a lelkész saját képéből indul (`mai = true` a `modszerek.toml`-ban); a lelkész saját mondata önmagában kevés ehhez. Igeszöveg nélkül az ige szavaiból és képéből nem lehet változat, ilyenkor a lelkész mondatán dolgozik. A válasz az ötletéhez tartozik, lapozáskor eltűnik vele, visszalépéskor új kérés nélkül újra látszik.
+
+**Szerkesztés után** a látható ötlet maradhat, de a kérés a kártya mostani szövegéből épül (`current_version`): a törölt mondat és a rá épülő tanács nem megy át. Ha a módszer egy mostani mondatra is illik, azzal dolgozik; ha nincs mire támaszkodnia, nincs gomb, csak rövid felirat. Az előnézet ugyanezt mutatja.
 
 Az ötletdoboz alján egy gomb: „Kidolgozás a saját anyagomból · MI”. Gondolat nélkül is működik, ilyenkor az igéből és a fő gondolatból indul.
 
 - **Mit ad:** egy összefüggést az ige és a gondolat között, legfeljebb két kimondható változatot a jellegük megnevezésével, ha van, a kapcsolatot egy másik kártyával és a kép határát. Azt is mondhatja: „Hagyd így”.
 - **Mit kap:** a választott ötletet és tanácsát (a vázlat illusztrációs irányának szövegét nem), a kiválasztott kártya két mezőjét, a fő gondolatot, a verseket, a program megfigyeléseit, a többi kártya gondolatát, a jóváhagyott felismeréseket, az elfogadott képeket és az exegézis kapcsolódó bekezdéseit (legfeljebb 2500 karakter). A „Mit kap meg az MI?” ugyanabból a listából rajzol, mint a prompt (`sections`). Saját jegyzet, megjegyzés és próbajegyzet soha nem kerül bele.
 - **Módszertani alap:** ugyanazok a módszerkártyák, mint a helyi ötleteké. A könyv szövege nem megy ki.
-- **Ellenőrzés:** válaszforma, átadott versek, idézetek betűre, át nem adott igehely, mondat- és szókeret, kitalált személyes emlék, a módszerhez nem illő jelleg, két túl hasonló változat. Hibás válasz nem jelenik meg, új kérés magától nem indul. A teológiai pontosságot a program nem tudja megítélni.
+- **Ellenőrzés:** válaszforma, átadott versek, idézetek betűre, át nem adott igehely, mondat- és szókeret, kitalált személyes emlék, a módszerhez nem illő jelleg, két túl hasonló változat. Forrásvers csak bibliai állításhoz kötelező; nyelvi segítségnél és a „Hagyd így” válasznál üres is lehet. „Az idézeteket a program ellenőrizte” csak akkor jelenik meg, ha volt az igével egyeztetett idézet. Hibás válasz nem jelenik meg, új kérés magától nem indul. A teológiai pontosságot a program nem tudja megítélni.
 - **Beteszem:** a változat a tárolt szöveg végére kerül, visszavonható. Felülírni nem tud.
 - **Kapcsoló, hozzáférés, keret:** a Mentoré, a napi keret közös (`mentor_usage`).
 

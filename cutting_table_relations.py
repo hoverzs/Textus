@@ -192,7 +192,7 @@ _NOT_ACTION = frozenset(
     "amit akit kit őt fiát szent test élet part kert hét öt rejtett szeretett választott megfeszített halott volt lett "
     "voltak lettek tehát hiszen miért mert most majd mint nektek oldalt egyet magát házát kezét lábát fejét szemét "
     "szívét nevét ruháját rajta rajtuk mondott hitte hittek tiszta sátánt istent részt kificamodott meggyógyult "
-    "öltöztetett".split()
+    "öltöztetett egymást amint hite oltárt rézoltárt halált".split()
 )
 _SPEECH_ACTION_RE = re.compile(
     # beszéd, gondolat és állapot: nem látható mozdulat
@@ -200,7 +200,8 @@ _SPEECH_ACTION_RE = re.compile(
 )
 
 
-_NOT_PAST_RE = re.compile(r"(?:[aáeéio]t[eo]k|[^k]ért)$")  # „megszegitek”, „bűnökért”
+_NOT_PAST_RE = re.compile(r"(?:[aáeéio]t[eo]k|[^k]ért|[áé]st)$")  # „megszegitek”, „bűnökért”, „áldást”
+_LEAD_RE = re.compile(r"^(?:(?:és|s|de|majd|azután|aztán|ezután|amikor|mikor|miután|akkor|ekkor)\s+)+", re.I)
 
 
 def _is_past(word: str) -> bool:
@@ -209,37 +210,53 @@ def _is_past(word: str) -> bool:
     return bool(_PAST_RE.search(word) or _PAST_PLURAL_RE.search(word))
 
 
-def _action(clause: str) -> str:
+# Mellékmondat: nem a cselekménysor következő lépése.
+_SIDE_CLAUSE_RE = re.compile(
+    r"^(?:(?:és|de|hanem)\s+)?(?:hogy|mert|ha|míg|amíg|mint|valahányszor|ahogy\w*|ahol|ahová|ahonnan|aki\w*|ami(?!kor)\w*|amely\w*)\b", re.I
+)
+
+
+def _action(clause: str, first: bool = True) -> str:
+    """``first``: a tagmondat a mondat elején áll, ott a nagybetű nem név."""
     words = _tokens(clause)
-    if not 1 <= len(words) <= CHAIN_CLAUSE_WORDS:
+    if not 1 <= len(words) <= CHAIN_CLAUSE_WORDS or _SIDE_CLAUSE_RE.match(clause.strip()):
         return ""
     for token in reversed(words):
         word = token.folded
+        if token.text[:1].isupper() and not (first and token is words[0]):
+            continue  # tulajdonnév tárgyesetben: „Pált”
         if len(word) >= 4 and _is_past(word) and not _SPEECH_ACTION_RE.search(word):
             return token.text
     return ""
 
 
+def _phrase(clause: str, action: str) -> str:
+    """A tagmondat szó szerint, kötőszó nélkül: „elébe futott”, „nem felelt”.
+    Az ige magában elhagyná a tagadást és azt, hová tart a mozdulat."""
+    text = _LEAD_RE.sub("", clause.strip(" .!?…–-„”»«\"'"))
+    return text[:1].lower() + text[1:] if text.startswith(action) else text
+
+
 def chains(verses: Sequence[str]) -> list[Relation]:
     out = []
     for index, verse in enumerate(verses):
-        best: list[str] = []
+        best: list[tuple[str, str]] = []  # (igealak, tagmondat)
         for sentence in _SENTENCE_RE.findall(verse):
             if ":" in sentence:
                 sentence = sentence.split(":", 1)[0]
-            run: list[str] = []
-            for clause in _CLAUSE_SPLIT_RE.split(sentence):
-                word = _action(clause)
+            run: list[tuple[str, str]] = []
+            for position, clause in enumerate(_CLAUSE_SPLIT_RE.split(sentence)):
+                word = _action(clause, first=position == 0)
                 if not word:
                     continue
                 # Egyes és többes szám váltása: már más cselekszik.
-                if run and bool(_PAST_PLURAL_RE.search(run[-1])) != bool(_PAST_PLURAL_RE.search(word)):
+                if run and bool(_PAST_PLURAL_RE.search(run[-1][0])) != bool(_PAST_PLURAL_RE.search(word)):
                     run = []
-                run.append(word)
-                if len(set(run)) > len(set(best)):
+                run.append((word, _phrase(clause, word)))
+                if len({w for w, _p in run}) > len({w for w, _p in best}):
                     best = list(run)
         if len(best) >= MIN_CHAIN:
-            out.append(Relation("lanc", (index,), ", ".join(w.casefold() for w in best[:6]), word=str(len(best))))
+            out.append(Relation("lanc", (index,), ", ".join([p for _w, p in best[:6]] + ["…"] * (len(best) > 6)), word=str(len(best))))
     return out
 
 

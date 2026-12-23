@@ -28,7 +28,7 @@ from cutting_table_helper import (
     sent_word_count,
 )
 from cutting_table_helper_demo import demo_generate_fn
-from cutting_table_ideas import Idea, IdeaContext
+from cutting_table_ideas import Idea, IdeaContext, current_version
 from cutting_table_mentor_access import reserve_for, uses_own_key
 from cutting_table_mentor_config import MENTOR_MODE_DEMO, MENTOR_MODE_LIVE, mentor_config
 from cutting_table_mentor_context import bible_input_from_snapshot
@@ -99,7 +99,8 @@ def current_request(
         insights=ctx.insights,
         images=(*ctx.card_images, *ctx.images),
         ideas=ideas,
-        shown=idea,
+        # Szerkesztés után a törölt mondat és a rá épülő tanács nem mehet át.
+        shown=current_version(idea, tuple(ideas), ctx),
         exegesis=str(st.session_state.get("exegesis") or ""),
     )
 
@@ -127,7 +128,7 @@ def _remember(uid: str, idea_id: str, **values: Any) -> None:
     st.session_state[STATE_KEY] = {**answers, uid: {**answers.get(uid, {}), idea_id: values}}
 
 
-def _ask(request: HelperRequest, uid: str, ctx: IdeaContext, generate_fn: Callable[..., Any] | None) -> None:
+def _ask(request: HelperRequest, uid: str, idea_id: str, ctx: IdeaContext, generate_fn: Callable[..., Any] | None) -> None:
     config = mentor_config()
     if config.mode == MENTOR_MODE_LIVE:
         if not HELPER_LIVE_READY or generate_fn is None:
@@ -141,7 +142,7 @@ def _ask(request: HelperRequest, uid: str, ctx: IdeaContext, generate_fn: Callab
         outcome = ask_helper(request, demo_generate_fn(request))
     _remember(
         uid,
-        request.chosen.id if request.chosen else "",
+        idea_id,
         answer=outcome.answer,
         message=outcome.message,
         source=request.base.source_fingerprint,
@@ -196,9 +197,10 @@ def _render_answer(copy: Mapping[str, Any], uid: str, ctx: IdeaContext, answer: 
         more.append(f"<b>A kép határa:</b> {escape(answer.limit)}")
     more_html = "".join(f'<p class="ct-helper-more">{line}</p>' for line in more)
     method = "" if answer.keep else f"Módszer: {escape(answer.method_title)}. {escape(answer.source.rstrip('.'))}. "
+    judge = "teológiai pontosságot te ítéled meg."
+    checked = f"Az idézeteket a program ellenőrizte, a {judge}" if answer.quotes_checked else f"A {judge}"
     st.markdown(
-        f'{more_html}<div class="ct-helper-note">{method}'
-        "Az idézeteket a program ellenőrizte, a teológiai pontosságot te ítéled meg.</div>",
+        f'{more_html}<div class="ct-helper-note">{method}{checked}</div>',
         unsafe_allow_html=True,
     )
 
@@ -218,15 +220,16 @@ def render_helper(
     request = current_request(copy, uid, ctx, ideas, idea)
     st.markdown(HELPER_CSS, unsafe_allow_html=True)
     with st.container(key="ct_helper"):
+        asked = False
+        if not request.base.block:
+            with st.container(horizontal=True, gap="small", key="ct_helper_row"):
+                asked = st.button(ASK_LABEL, key=ASK_KEY, icon=":material/auto_awesome:", type="primary")
+                with st.popover("Mit kap meg az MI?", type="tertiary", key="ct_helper_sent"):
+                    st.markdown(sent_html(request), unsafe_allow_html=True)
+                    st.markdown(f'<div class="ct-helper-note">{escape(NEVER_SENT)}</div>', unsafe_allow_html=True)
         if request.base.block:
-            st.markdown(f'<div class="ct-helper-note">{escape(request.base.block.message)}</div>', unsafe_allow_html=True)
-            return False
-        with st.container(horizontal=True, gap="small", key="ct_helper_row"):
-            asked = st.button(ASK_LABEL, key=ASK_KEY, icon=":material/auto_awesome:", type="primary")
-            with st.popover("Mit kap meg az MI?", type="tertiary", key="ct_helper_sent"):
-                st.markdown(sent_html(request), unsafe_allow_html=True)
-                st.markdown(f'<div class="ct-helper-note">{escape(NEVER_SENT)}</div>', unsafe_allow_html=True)
-        if demo:
+            note = escape(request.base.block.message)  # a korábbi válasz ettől még látszik
+        elif demo:
             note = '<span class="ct-helper-demo">Bemutató</span>Előre megírt mintaválasz, semmi nem megy ki a gépedről.'
         else:
             note = (
@@ -235,7 +238,7 @@ def render_helper(
             )
         st.markdown(f'<div class="ct-helper-note">{note}</div>', unsafe_allow_html=True)
         if asked:
-            _ask(request, uid, ctx, generate_fn)
+            _ask(request, uid, idea.id, ctx, generate_fn)
         entry = _answers().get(uid, {}).get(idea.id)
         if not isinstance(entry, dict) or entry.get("source") != request.base.source_fingerprint:
             return asked

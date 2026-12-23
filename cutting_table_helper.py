@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
-from cutting_table_ideas import LIBRARY_DIR, Idea, method_cards
+from cutting_table_ideas import LIBRARY_DIR, Idea, method_cards, methods
 from cutting_table_mentor_context import (
     BibleInput,
     MentorBlock,
@@ -49,11 +49,11 @@ from cutting_table_mentor_engine import (
     OUTCOME_WAIT,
     request_json,
 )
-from cutting_table_mentor_quotes import TEXT_PROBLEMS, review_text, tokens
+from cutting_table_mentor_quotes import TEXT_PROBLEMS, makes_bible_claim, quotes_scripture, review_text, tokens
 from prompt_safety import wrap_untrusted_content
 
 HELPER_TAB_LABEL = "Vágóasztal MI-segéd"
-HELPER_VERSION = "2"
+HELPER_VERSION = "3"
 
 MAX_FINDINGS = 5  # a választott ötleten felül
 MAX_OTHER_CARDS = 12
@@ -71,16 +71,17 @@ VARIANT_KINDS: dict[str, str] = {
     "ige_szavaival": "Saját szavakkal az igéből",
     "ige_kepe": "Az ige képe",
     "nezopont": "Másik nézőpontból",
-    "elkepzelt": "Elképzelt mai jelenet",
-    "kep_nelkul": "Kép nélkül",
+    "elkepzelt": "Elképzelt mai példa",
+    "kep_nelkul": "Közvetlen mondat",
 }
 
 _SERIES_METHODS = frozenset({"lanc", "kerdessor", "felsorolas"})
-_FROM_SCRIPTURE = ("ige_szavaival", "ige_kepe", "nezopont", "kep_nelkul")
+_SCRIPTURE_KINDS = ("ige_szavaival", "ige_kepe", "nezopont")
+# A módszerkártyához illő változatok a közvetlen mondat mellett.
 _CARD_KINDS: dict[str, tuple[str, ...]] = {
-    "nezopont": ("nezopont", "kep_nelkul"),
-    "parhuzam": ("elkepzelt", "kep_nelkul"),
-    "kozvetlen": ("ige_szavaival", "kep_nelkul"),
+    "nezopont": ("nezopont",),
+    "parhuzam": (),
+    "kozvetlen": ("ige_szavaival",),
 }
 
 _FIELDS = (
@@ -107,6 +108,7 @@ HELPER_MESSAGES: dict[str, str] = {
     OUTCOME_ERROR: f"Váratlan hiba történt. {_SAFE}",
 }
 INACCURATE_MESSAGE = f"A válaszban pontatlan volt egy idézet vagy igehely, ezért nem jelenítjük meg. {_SAFE}"
+IDEA_LOST = "Ehhez az ötlethez most nincs mit kidolgozni: amire épült, az már nincs az anyagodban."
 NOTHING_TO_SEND = "Tölts be egy igeszakaszt, vagy írj néhány szót a kártyára, és abból kidolgozható."
 
 
@@ -133,13 +135,17 @@ class HelperRequest:
 
     @property
     def kinds(self) -> tuple[str, ...]:
-        """A választott módszerhez illő változatok. Mai jelenet csak a
-        párhuzamnál, vagy ha a lelkész saját képéből indul."""
+        """A választott módszerhez illő változatok. Mai példa csak ott adható,
+        ahol az ötlet maga kéri, vagy a lelkész saját képéből indul (``mai``).
+        Igeszöveg nélkül az ige szavaiból és képéből nem lehet változat."""
         idea = self.chosen
         if idea is None:
-            return _FROM_SCRIPTURE
-        own_image = idea.anchor_kind not in ("", "Az igéből", _OUTLINE_KIND)
-        return _CARD_KINDS.get(idea.card) or (_FROM_SCRIPTURE + (("elkepzelt",) if own_image else ()))
+            return ("kep_nelkul",)
+        kinds = _CARD_KINDS.get(idea.card, _SCRIPTURE_KINDS)
+        if not self.base.verses:
+            kinds = ("nezopont",) if idea.card == "nezopont" else ()
+        modern = ("elkepzelt",) if methods()[idea.method].get("mai") else ()
+        return (*kinds, *modern, "kep_nelkul")
 
     @property
     def max_sentences(self) -> int:
@@ -231,7 +237,7 @@ def build_helper_request(
     other_ids = frozenset(add(f"{n}. kártya gondolata", _clip(t, MAX_OTHER_CHARS)) for n, t in others)
 
     observed = [i for i in ideas if i.anchor and i.anchor_kind == "Az igéből" and (shown is None or i.id != shown.id)]
-    chosen = (_finding(shown), shown.advice) if shown else ()
+    chosen = tuple(t for t in (_finding(shown), shown.advice) if t) if shown else ()
     findings = tuple(_finding(i) for i in observed[:MAX_FINDINGS])
     notes = tuple(t.strip() for t in insights if t.strip())
     pictures = tuple(t.strip() for t in images if t.strip())
@@ -256,7 +262,9 @@ def build_helper_request(
         (passage,),
     )
     if shown is None or not own and not base.verses:
-        base = MentorRequest(**{**base.__dict__, "block": MentorBlock("nothing", NOTHING_TO_SEND)})
+        lost = shown is None and bool(ideas)
+        block = MentorBlock("idea_lost", IDEA_LOST) if lost else MentorBlock("nothing", NOTHING_TO_SEND)
+        base = MentorRequest(**{**base.__dict__, "block": block})
     return HelperRequest(base, shown, findings, notes, pictures, excerpt, other_ids)
 
 
@@ -272,8 +280,9 @@ def sections(request: HelperRequest) -> list[tuple[str, list[tuple[str, str, str
 
     verses = [(v.id, v.label, v.text) for v in base.verses]
     idea = request.chosen
+    advice = [("", "Tanács", idea.advice)] if idea and idea.advice else []
     out = [
-        ("A választott ötlet", [("", "Ötlet", _finding(idea)), ("", "Tanács", idea.advice)] if idea else []),
+        ("A választott ötlet", [("", "Ötlet", _finding(idea)), *advice] if idea else []),
         ("A kiválasztott kártya", own),
         ("Fő gondolat", plain([base.main_idea] if base.main_idea else [])),
         (f"Bibliai szöveg · {base.bible_heading}" if verses else "Bibliai szöveg", verses),
@@ -319,7 +328,7 @@ def build_system_bundle(request: HelperRequest) -> str:
         f"és {MAX_VARIANT_WORDS} szó, a többi megjegyzés egyenként legfeljebb {MAX_NOTE_WORDS} szó.",
     ]
     if not base.verses:
-        lines.append("- Bibliai szöveg nem került át: a \"forrasok\" üres, és az igéről ne állíts semmit.")
+        lines.append('- Bibliai szöveg nem került át: a "forrasok" üres lista, a módszert a lelkész saját mondatára alkalmazd.')
     return "\n\n".join([_instruction(), _method_text(request.chosen), "A KÉRÉS KERETEI\n" + "\n".join(lines)])
 
 
@@ -415,6 +424,7 @@ class HelperAnswer:
     card_place: str
     card_link: str
     limit: str
+    quotes_checked: bool = False  # van benne az igével egyeztetett idézet
 
 
 @dataclass(frozen=True)
@@ -464,16 +474,12 @@ def validate(obj: Any, request: HelperRequest) -> tuple[list[str], dict[str, Any
         sources = []
     elif not set(sources) <= base.verse_ids:
         problems.append("source_unknown")
-    elif base.verses and not sources:
-        problems.append("sources_required")
 
     keep, variants = obj["hagyd_igy"], obj["valtozatok"]
     if not isinstance(keep, bool) or not isinstance(variants, list):
         return [*problems, "bad_variants"], {}
     if keep and variants or not keep and not 1 <= len(variants) <= MAX_VARIANTS:
         problems.append("variant_count")
-    if keep and len(request.other_ids) == len(base.pieces):
-        problems.append("nothing_to_keep")  # nincs saját mondat, amelyet így lehetne hagyni
     own_text = " ".join(p.text for p in base.pieces)
     out["valtozatok"] = []
     for item in variants[:MAX_VARIANTS]:
@@ -498,6 +504,14 @@ def validate(obj: Any, request: HelperRequest) -> tuple[list[str], dict[str, Any
     out["kartya_kapcsolat"] = text("kartya_kapcsolat", link, MAX_NOTE_WORDS) if link is not None else ""
     limit = obj["kep_hatara"]
     out["kep_hatara"] = text("kep_hatara", limit, MAX_NOTE_WORDS) if limit is not None else ""
+
+    # Forrás csak bibliai állításhoz kell: nyelvi segítségnél és a „hagyd így”
+    # válasznál az üres lista is jó.
+    everything = " ".join((out["osszefugges"], *texts, out["kartya_kapcsolat"], out["kep_hatara"]))
+    from_scripture = any(v.kind in _SCRIPTURE_KINDS for v in out["valtozatok"])
+    if base.verses and not sources and not keep and (from_scripture or makes_bible_claim({"megfigyeles": everything}, base)):
+        problems.append("sources_required")
+    out["idezet"] = quotes_scripture(everything, base)
     return list(dict.fromkeys(problems)), out
 
 
@@ -516,6 +530,7 @@ def _answer(obj: Mapping[str, Any], shown: Mapping[str, Any], request: HelperReq
         card_place=places.get(obj["kartya"] or "", "").removesuffix(" gondolata"),
         card_link=shown["kartya_kapcsolat"],
         limit=shown["kep_hatara"],
+        quotes_checked=shown["idezet"],
     )
 
 
@@ -541,6 +556,7 @@ __all__ = [
     "HelperOutcome",
     "HelperRequest",
     "HelperVariant",
+    "IDEA_LOST",
     "INACCURATE_MESSAGE",
     "MAX_EXEGESIS_CHARS",
     "NOTHING_TO_SEND",

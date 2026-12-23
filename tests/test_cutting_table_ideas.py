@@ -173,8 +173,13 @@ def test_missing_ending_of_a_repeated_sentence_is_found_without_explaining_it():
 
 def test_movements_are_listed_in_order_and_counted():
     found = _by_method(suggest(_ctx(ECHO)))["lanc"]
-    assert found.anchor == "felkelt · kilépett · elindult · átölelte" and found.advice.startswith("Négy mozdulat")
+    assert found.anchor == "Anna felkelt · kilépett · elindult · átölelte a testvérét" and found.advice.startswith("Négy mozzanat")
     assert not found.quoted  # nem összefüggő idézet
+
+
+def test_movement_chain_keeps_the_negation_and_the_direction():
+    (chain,) = relations.chains(["Péter nem ment tovább, mert félt, hanem elébe futott, nyakába borult, és nem engedte el."])
+    assert chain.first == "Péter nem ment tovább, hanem elébe futott, nyakába borult, nem engedte el" and chain.word == "4"
 
 
 @pytest.mark.parametrize(
@@ -182,6 +187,7 @@ def test_movements_are_listed_in_order_and_counted():
     [
         (relations.chains, ["Szólt, felelt, kérdezett, válaszolt neki."], []),
         (relations.chains, ["A bűnökért, igazakért, nektek, ellenetek."], []),
+        (relations.chains, ["Magával vitte Pált, Barnabást, Márkot, Jánost."], []),
         (relations.question_series, ["Miért? Hogyan?"], []),
         (relations.absences, ["Senki sem mehet oda."], []),
         (relations.echoes, ["Ezután pedig ezt mondta nekik.", "Ezután pedig ezt mondta nekik."], []),

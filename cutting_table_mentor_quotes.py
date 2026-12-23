@@ -719,6 +719,12 @@ def review_text(text: str, request: MentorRequest) -> tuple[str, tuple[str, ...]
     return resolved, tuple(dict.fromkeys(p for p in (*problems, *found) if p))
 
 
+def quotes_scripture(text: str, request: MentorRequest) -> bool:
+    """Van-e a szövegben az átadott versekkel egyező idézet."""
+    verses = _verse_texts(request.verses)
+    return any(tokens(s.text) and _best_match(s.text, verses) == "exact" for s in find_quotes(text)[0])
+
+
 __all__ = [
     "ID_RESOLVED",
     "ID_UNKNOWN",
@@ -740,6 +746,7 @@ __all__ = [
     "TextReview",
     "find_quotes",
     "makes_bible_claim",
+    "quotes_scripture",
     "resolve_ids",
     "review_text",
     "review_visible_text",
