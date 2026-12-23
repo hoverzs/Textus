@@ -29,7 +29,7 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 
 1. **Elkészült:** új fül, belépés, menthető munkapéldány, változásjelzés.
 2. **Elkészült:** szerkesztőfelület négy nézettel, majd a 2.5-ös vizuális és homiletikai finomítás (lásd lent).
-3. Tiszta előnézet és védett átadás az Íróasztalra (`apply_developed_outline_handoff` nélkül).
+3. **Elkészült:** védett átadás az Íróasztalra, külön előnézet nélkül (lásd lent).
 
 ## A 2. fázis szerkesztőfelülete
 
@@ -56,6 +56,23 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 - **Képrács jelzései.** A szövegösszevetésen alapuló „új jelentés” megszűnt. Automatikus jelzés csak a Megjelenik (első előfordulás) és a Visszatér (kihagyás után). Az Elmélyül, Átértelmeződik és Beteljesedik minősítést csak a felhasználó adhatja, előfordulásonként. A „Motívum kiemelése” csempe (újbóli érintéssel kikapcsolható) kiemeli a motívum sorát és fölötte az útját, a többi sort halványítja, és megnyitja alatta a szerkesztőt.
 - **Halláspróba-elrejtés.** Egyetlen igazságforrás van: a munkamenetben tárolt, elrejtett képi részletek halmaza. Az egyedi jelölőnégyzetek ezt módosítják. Az összesített kapcsoló akkor áll bekapcsolva, ha a próbált rész minden képi mondata el van rejtve. Bekapcsolva mindet elrejti, kikapcsolva mindet visszahozza. Az olvasónézet (nagy párbeszédablak, csak betűméret-választóval) ugyanezt a halmazt használja. A nézet elhagyásakor minden elrejtés megszűnik, a tartós adat és az átadási beállítás nem változik (ezt teszt ellenőrzi).
 - **Mobil.** A nézetválasztó 640 px alatt egyenletes 2 × 2-es rács, visszafogott ikonokkal (`:material/…:`; az értékek változatlanok). A kártyák és a nézetválasztó CSS-e a Streamlit kulcsos konténereinek (`.st-key-…`) szerkezetére épül, és a Textus általános gombstílusát nagyobb specifitással írja felül. Streamlit-frissítéskor böngészős ellenőrzés kell.
+
+## Átadás az Íróasztalra
+
+Kód: `cutting_table_handoff.py`; a visszaállítás és az editor-szinkron a `writing_desk_ui.py`-ban.
+
+- **Egy gomb, mind a négy nézetben.** Az „Átadás az Íróasztalra” a munkapéldány alján áll. Külön előnézet nincs, mert a Halláspróba a tiszta szöveget mutatja.
+- **Csak az elmondandó szöveg.** Kizárólag a szövegrészek `text` mezője kerül át, a beszéd sorrendjében. Minden szövegrész külön bekezdés, a jelenetek között üres sor áll. Cím, jegyzet, jelölés, motívum és mentorválasz nem kerül át. A Halláspróba elrejtései nem számítanak. A munkapéldány nem változik.
+- **Üres vázlatpont.** Egy sor jelzi, hány vázlatpont marad ki; az átadást nem akadályozza. Teljesen üres munkapéldánynál a gomb letiltott.
+- **Meglévő kézirat.** Üres Íróasztalnál a gomb azonnal átad. Egyébként semmit nem ír, hanem kérdez: Végére fűzöm / Lecserélem / Mégse.
+- **Nincs másolat.** Ha az átadandó szöveg egyben, ugyanebben a sorrendben már szerepel a kéziratban, kérdés nélkül megnyílik az Íróasztal, és semmi nem íródik.
+- **Visszaállítás.** Csere után az Íróasztalon megjelenik az „Előző kézirat visszaállítása” gomb. A két szöveg helyet cserél, így a közben írt szöveg sem vész el. Egyetlen példány él a munkamenetben (`_wd_replaced_draft`); mentésbe nem kerül, és projektváltáskor, betöltéskor vagy új munkánál törlődik.
+- **A közvetlen út változatlan.** Az Igehirdetési műhely átadása (`writing_desk_outline_handoff.py`) nem módosult.
+
+Két régebbi, az Íróasztalt érintő hiba javítása is ide tartozik:
+
+- **Kéziratvesztés fülváltáskor (Streamlit 1.58).** Munka betöltése után az Íróasztalon írt szöveg fülváltáskor elveszett: a mező kulcsa alatt a betöltéskori érték bukkant fel újra, és felülírta a tartós kéziratot. Az `_is_stale_seed` a programból betöltött régi értéket felismeri, és ilyenkor a tartós kézirat az érvényes.
+- **Munkamenet-fájl.** A letölthető `.json` nem vitte az Íróasztal adatait, így visszatöltés után a kézirat üres lett. Most viszi (`build_workspace_payload`).
 
 ## Homiletikai mentor (bemutató módban kipróbálható, élő mód kikapcsolva)
 

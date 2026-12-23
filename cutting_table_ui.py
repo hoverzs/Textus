@@ -7,7 +7,7 @@ javaslatot és nem indít MI-hívást. A shell egyetlen hívófüggvényt kaphat
 (`mentor_generate_fn`), azt is csak a mentor élő módja használja, kizárólag
 a „Kérdezem” gombra.
 Tartós írás csak a felhasználó gombnyomására történik (munkapéldány
-készítése, aktív munkapéldány váltása).
+készítése, aktív munkapéldány váltása, átadás az Íróasztalra).
 
 A későbbi, opcionális MI-mentorálás külön modulban, csak olvasva épülhet
 a `cutting_table_data` szerkezetére — ez a modul nem függ tőle.
@@ -39,6 +39,7 @@ from cutting_table_source import (
     build_source_overview,
     compare_copy_with_source,
 )
+from cutting_table_handoff import render_handoff
 from cutting_table_mentor_ui import (
     MENTOR_CSS,
     mentor_available_in,
@@ -449,6 +450,7 @@ def _render_copy(
         render_mentor_panel(copy, view, mentor_generate_fn)
         with st.container(key=f"ct_view_{view}"):
             VIEW_RENDERERS[view](copy)
+        render_handoff(copy)
     _render_new_copy_panel(table, overview)
 
 
