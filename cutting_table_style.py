@@ -53,14 +53,20 @@ background:linear-gradient(180deg,rgba(228,199,141,.2),rgba(228,199,141,.07));bo
 .st-key-ct_idea_next button{border-radius:999px!important;background:var(--tx-surface-strong)!important;white-space:nowrap;
 border:1px solid rgba(177,138,80,.5)!important;color:var(--tx-primary-deep)!important;}
 .st-key-ct_idea_next button:hover{border-color:var(--tx-gold)!important;}
-.ct-idea{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;align-items:start;}
-.ct-idea-title{font:600 1.32rem/1.25 var(--tx-serif);color:var(--tx-primary-deep);margin-bottom:8px;text-wrap:balance;}
+.st-key-ct_idea_nav{flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center!important;}
+.st-key-ct_idea_back button{white-space:nowrap;color:var(--tx-text)!important;}
+.st-key-ct_idea_back button:disabled{opacity:.4;}
+.ct-idea-title{font:600 1.32rem/1.25 var(--tx-serif);color:var(--tx-primary-deep);margin-bottom:10px;text-wrap:balance;}
+.ct-idea-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:26px;align-items:start;}
+.ct-idea-body>.ct-idea-advice:only-child{grid-column:1/-1;}
+.ct-idea-anchor{border-left:3px solid var(--tx-accent);padding:1px 0 1px 14px;}
 .ct-idea-label{display:block;font:500 0.8rem/1.35 var(--tx-sans);color:var(--tx-text-muted);margin-bottom:2px;}
 .ct-idea-anchor q{font:italic 400 1.04rem/1.5 var(--tx-serif);color:var(--tx-primary-deep);quotes:"„" "”";}
 .ct-idea-anchor p{font:500 1rem/1.5 var(--tx-sans);color:var(--tx-primary-deep);margin:0;}
-.ct-idea p.ct-idea-advice{font:400 1rem/1.6 var(--tx-sans);color:var(--tx-text);margin:10px 0 0;max-width:62ch;}
-.ct-idea-example{background:var(--tx-surface-strong);border-radius:var(--tx-radius-md);padding:14px 16px;box-shadow:var(--tx-shadow-surface);}
-.ct-idea-example p{font:400 1.08rem/1.6 var(--tx-serif);color:var(--tx-text);margin:2px 0 8px;}
+.ct-idea p.ct-idea-advice{font:400 1rem/1.6 var(--tx-sans);color:var(--tx-text);margin:0;max-width:62ch;}
+.ct-idea-example{margin-top:14px;background:var(--tx-surface-strong);border-radius:var(--tx-radius-md);padding:9px 14px;}
+.ct-idea-example summary{cursor:pointer;font:500 0.9rem/1.5 var(--tx-sans);color:var(--tx-primary-deep);}
+.ct-idea-example p{font:400 1.08rem/1.6 var(--tx-serif);color:var(--tx-text);margin:6px 0 6px;max-width:62ch;}
 .ct-idea-kind,.ct-idea-source{font:400 0.78rem/1.4 var(--tx-sans);color:var(--tx-text-muted);}
 .ct-idea-source{margin-top:10px;}
 /* --- vázlatpont-kártyák (filmszalag) ------------------------------------ */
@@ -279,7 +285,9 @@ padding:26px 30px;box-shadow:var(--tx-shadow-surface);}
 .ct-reading.is-focus{border:none;box-shadow:none;padding:6px 4px;max-width:46em;margin:0 auto;background:transparent;}
 @media (max-width:640px){
 .st-key-ct_idea_box{padding:14px 14px 12px!important;}
-.ct-idea{grid-template-columns:minmax(0,1fr);gap:14px;}
+.ct-idea-body{grid-template-columns:minmax(0,1fr);gap:12px;}
+.st-key-ct_idea_head{flex-wrap:wrap!important;gap:4px!important;}
+.st-key-ct_idea_nav{width:100%!important;justify-content:space-between!important;}
 .ct-idea-title{font-size:1.2rem;}
 .st-key-ct_strip{flex-wrap:nowrap!important;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;
 scrollbar-width:thin;scrollbar-color:var(--tx-accent) transparent;padding-bottom:10px;}

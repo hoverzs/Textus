@@ -192,8 +192,9 @@ def _run(fn: Callable[..., Any], copy_id: str, *args: Any, undo: str = "", **kwa
         return None
     state.pop(DRAFT_KEY, None)
     label = undo or _UNDO_LABELS.get(fn, "")
-    if label and snapshot is not None:
-        state[UNDO_KEY] = {"label": label, "copy": snapshot}
+    previous = snapshot or (draft["copy"] if isinstance(draft, dict) and draft["copy"]["id"] == copy_id else None)
+    if label and previous is not None:
+        state[UNDO_KEY] = {"label": label, "copy": previous}
     else:
         state.pop(UNDO_KEY, None)
     return result

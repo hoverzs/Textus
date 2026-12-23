@@ -270,6 +270,38 @@
 "újdonság" = "új újat újjá* megújul* megújít*"
 "gyengeség" = "erőtlen* gyenge* gyönge* elfárad* megfárad* erőtelen* elcsügged* fáradt*"
 
+[latszik]  # a lelkész fogalmához: milyen dolgokban, mozdulatokban szokott az igében láthatóvá válni (a legbeszédesebb elöl)
+"kegyelem" = "csók ölelés futás megérintés lehajlás"
+"megbocsátás" = "csók ölelés futás megérintés"
+"szeretet" = "ölelés csók futás megérintés mosás kötözés kenyér"
+"szolgálat" = "mosás lehajlás kötözés kenyér"
+"félelem" = "futás menekülés sírás"
+"szenvedés" = "sírás könny seb kötözés"
+"gyász" = "sírás könny sír"
+"hiány" = "sírás könny víz"
+"megtérés" = "megérkezés indulás futás"
+"közösség" = "asztal kenyér kéz"
+"gondviselés" = "kenyér víz pásztor szárny bot"
+"imádság" = "leborulás sírás kéz"
+"szabadság" = "bilincs kapu ajtó"
+
+[ellentet]  # szembeállítható szavak: egy-egy sor a két oldal
+parok = [
+  ["éhen éhez* éhség* szűkölköd* ínség*", "bővelked* jóllak* megelég*"],
+  ["halott* meghalt halál halálba halálból", "él élek élet életre feltámad*"],
+  ["elveszett elvesz", "megtalált* megtaláltatott"],
+  ["sötétség* homály*", "világosság* fény* ragyog*"],
+  ["sír sírt sírni sírás* könny* gyász*", "nevet* öröm* ujjong* vigasztal* tánc*"],
+  ["távol messze messziről", "közel közelébe"],
+  ["szélvihar* vihar* hullám*", "elült csendesség* lecsendes*"],
+  ["bilincs* kalod* fogoly börtön*", "szabad* megszabad* megnyíl* kinyíl* lehull*"],
+  ["szomjaz* szomjú* kiszárad*", "patak* folyó* forrás* hullám* árad*"],
+  ["erőtlen* megfárad* gyenge* ellankad*", "erő* megújul*"],
+  ["sebez* megsebez*", "meggyógy* bekötöz*"],
+  ["régi elmúlt", "új* újjá*"],
+  ["szolga* bérese*", "fiam fiadnak fiai gyermekei*"],
+]
+
 [suly]  # a kiválasztás sorrendjéhez: mennyire hordoz képet a szó
 "erős" = "szárny bárány jászol kereszt pohár korsó gyűrű csónak seb könny csók ölelés leborulás lehajlás futás kopogás sírás kenyér lámpás tükör kő kút iga mag bilincs suttogás kötözés mosás megtörés megérintés kapaszkodás szikla kulcs saru vándorlás korona levél asztal"
 "gyenge" = "ház kéz láb arc hallás indulás belépés könyv fal föld hang keresés evés építés hordozás törvény élet igazság szentlélek kapu trón edény kenet megérkezés ruha menekülés angyal ellenség"

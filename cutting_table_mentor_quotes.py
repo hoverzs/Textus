@@ -707,6 +707,18 @@ def review_visible_text(answer: Mapping[str, Any], request: MentorRequest) -> Te
     return TextReview(tuple(dict.fromkeys(problems)), tuple(notices), texts)
 
 
+def review_text(text: str, request: MentorRequest) -> tuple[str, tuple[str, ...]]:
+    """Egyetlen látható szöveg ellenőrzése a mentor válaszformája nélkül:
+    (megjeleníthető szöveg, hibakódok)."""
+    problems = [_check_quote(text, span, request)[0] for span in find_quotes(text)[0]]
+    if _unsent_reference(text, request):
+        problems.append(REFERENCE_UNSENT)
+    if any(_literal_claim_fails("", text[a:b], "", request) for a, b in sentence_spans(text)):
+        problems.append(LITERAL_CLAIM)
+    resolved, found, _count = resolve_ids(text, request)
+    return resolved, tuple(dict.fromkeys(p for p in (*problems, *found) if p))
+
+
 __all__ = [
     "ID_RESOLVED",
     "ID_UNKNOWN",
@@ -729,6 +741,7 @@ __all__ = [
     "find_quotes",
     "makes_bible_claim",
     "resolve_ids",
+    "review_text",
     "review_visible_text",
     "similarity",
     "tokens",

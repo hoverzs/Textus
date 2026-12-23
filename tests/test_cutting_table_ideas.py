@@ -14,6 +14,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import cutting_table_ideas as engine
+import cutting_table_relations as relations
 from cutting_table_data import CUTTING_TABLE_KEY
 from cutting_table_ideas import IdeaContext, split_verses, suggest
 from sermon_workshop_data import SERMON_WORKSHOP_KEY, get_default_sermon_workshop
@@ -24,6 +25,11 @@ STORY = """1 Anna kenyeret sütött, és az asztalra tette.
 3 Anna kinyitotta az ajtót, és megfogta a kezét.
 4 Péter sírt, de Isten nem hagyta magára.
 5 A kenyeret kettétörte, és nagy öröm volt a házban."""
+
+
+ECHO = """1 Elmegyek apámhoz, és ezt mondom neki: nem vagyok már érdemes a házadra, fogadj fel napszámosnak.
+2 Anna felkelt, kilépett, elindult, átölelte a testvérét.
+3 Azt mondta: Apám, nem vagyok már érdemes a házadra."""
 
 
 def _ctx(text: str = STORY, **extra) -> IdeaContext:
@@ -43,7 +49,7 @@ def _by_method(ideas) -> dict:
 def test_every_example_belongs_to_a_method_and_every_theme_is_known():
     lexicon = {lemma for entries in engine.lexicon().values() for lemma in entries} | {"általános"}
     methods = set(engine.methods())
-    assert set(engine.examples()) == methods
+    assert set(engine.examples()) <= methods
     texts = [e["szoveg"] for group in engine.examples().values() for e in group]
     assert len(texts) == len(set(texts))
     for group in engine.examples().values():
@@ -57,7 +63,22 @@ def test_book_methods_name_their_pages_and_own_methods_do_not_claim_the_book():
         assert bool(method.get("oldal")) == (method["forras"] == "konyv"), name
     for idea in suggest(_ctx()):
         assert idea.from_book == idea.source.startswith(engine.BOOK_SOURCE)
-        assert idea.example_kind
+        assert bool(idea.example) == bool(idea.example_kind)
+
+
+def test_every_method_rests_on_a_shared_card_with_a_rule_and_a_limit():
+    cards = engine.method_cards()
+    assert {m["kartya"] for m in engine.methods().values()} <= set(cards)
+    for name, card in cards.items():
+        assert card["szabaly"].strip() and card["hatar"].strip(), name
+        assert bool(card.get("oldal")) == (card["forras"] == "konyv"), name
+
+
+def test_every_placeholder_in_the_advice_is_filled():
+    texts = (STORY, ECHO, "1 Miért jöttél? Ki küldött?\n2 Hol lakik az a férfi, akit keresel?")
+    for text in texts:
+        for idea in suggest(_ctx(text, thought="Isten szeretete olyan, mint a tűz, de nem éget.")):
+            assert "{" not in idea.advice and "„”" not in idea.advice, idea
 
 
 def test_engine_has_no_network_ai_or_ui_dependency():
@@ -65,7 +86,7 @@ def test_engine_has_no_network_ai_or_ui_dependency():
     names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     names |= {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert names <= {
-        "__future__", "re", "tomllib", "unicodedata", "zlib", "collections", "dataclasses", "functools", "pathlib", "typing",
+        "__future__", "cutting_table_relations", "re", "tomllib", "unicodedata", "zlib", "collections", "dataclasses", "functools", "pathlib", "typing",
     }
 
 
@@ -122,7 +143,8 @@ def test_same_input_gives_same_order_and_neighbours_use_different_methods():
     assert first == suggest(_ctx())
     assert len({i.id for i in first}) == len(first)
     assert len({i.method for i in first[:5]}) == 5
-    assert len({i.example for i in first[:5]}) == 5
+    shown = [i.example for i in first if i.example]
+    assert len(shown) == len(set(shown))
 
 
 def test_spelling_of_the_reference_does_not_change_the_order():
@@ -133,10 +155,80 @@ def test_spelling_of_the_reference_does_not_change_the_order():
 
 def test_methods_find_their_own_footholds():
     found = _by_method(suggest(_ctx()))
-    assert found["motivum"].place == "1. és 5. vers"
+    assert found["targy_utja"].place == "1. és 5. vers"
+    assert "az 1. versben" in found["targy_utja"].advice.casefold() and "motivum" not in found
     assert found["hallhato"].place in ("2. vers", "4. vers")
     assert found["kerdes"].anchor.endswith("?")
     assert "Isten" in found["felismeres"].anchor
+
+
+# --- kapcsolatok a versek között ------------------------------------------------------
+
+
+def test_missing_ending_of_a_repeated_sentence_is_found_without_explaining_it():
+    found = _by_method(suggest(_ctx(ECHO)))["elmarado"]
+    assert found.place == "1. és 3. vers" and "fogadj fel napszámosnak" in found.advice
+    assert "A 3. versben" in found.advice or "a 3. versben" in found.advice
+
+
+def test_movements_are_listed_in_order_and_counted():
+    found = _by_method(suggest(_ctx(ECHO)))["lanc"]
+    assert found.anchor == "felkelt · kilépett · elindult · átölelte" and found.advice.startswith("Négy mozdulat")
+    assert not found.quoted  # nem összefüggő idézet
+
+
+@pytest.mark.parametrize(
+    ("finder", "verses", "expected"),
+    [
+        (relations.chains, ["Szólt, felelt, kérdezett, válaszolt neki."], []),
+        (relations.chains, ["A bűnökért, igazakért, nektek, ellenetek."], []),
+        (relations.question_series, ["Miért? Hogyan?"], []),
+        (relations.absences, ["Senki sem mehet oda."], []),
+        (relations.echoes, ["Ezután pedig ezt mondta nekik.", "Ezután pedig ezt mondta nekik."], []),
+    ],
+)
+def test_loose_matches_are_not_reported_as_relations(finder, verses, expected):
+    assert finder(verses) == expected
+
+
+def test_refrain_question_series_and_word_then_effect():
+    refrain = relations.echoes(["Miért csüggedt a szívem most?", "Eső esett.", "Miért csüggedt a szívem most?"])
+    assert [(r.kind, r.verses, r.first) for r in refrain] == [("refren", (0, 2), "Miért csüggedt a szívem most?")]
+    (series,) = relations.question_series(["Ki ez? Honnan jött?", "Miért hallgat?"])
+    assert series.word == "3" and series.verses == (0, 1)
+    (effect,) = relations.word_then_effect(["Anna ezt mondta: Nyisd ki! És kinyílt a kapu."])
+    assert (effect.first, effect.second) == ("Nyisd ki", "És kinyílt a kapu")
+
+
+def test_turning_to_prayer_is_only_offered_in_prayer_books():
+    text = "1 Az Úr nagy, Isten hűséges hozzám.\n2 Te velem vagy az úton."
+    psalm = IdeaContext(reference="Zsolt 1", book="PSA", chapter=1, verses=split_verses(text))
+    assert "odafordulas" in _by_method(suggest(psalm))
+    assert "odafordulas" not in _by_method(suggest(_ctx(text)))
+
+
+def test_a_connection_comes_before_single_word_ideas():
+    relational = {"elmarado", "lanc", "refren", "valtozo", "ellentetpar", "targy_utja", "kerdessor", "szo_es_hatas", "hiany"}
+    assert suggest(_ctx())[0].method in relational and suggest(_ctx(ECHO))[0].method in relational
+
+
+def test_abstract_thought_is_tied_to_a_visible_place_in_the_passage():
+    first = suggest(_ctx("1 Anna futott, és megcsókolta.\n2 Péter leült.", thought="A kegyelem megelőz."))[0]
+    assert first.method == "fogalom" and first.place == "1. vers" and "megcsókolta" in first.advice
+
+
+def test_own_simile_and_turn_in_the_thought_are_noticed():
+    methods = _by_method(suggest(_ctx(thought="A hit olyan, mint egy kötél. Nem a félelem visz, hanem a bizalom.")))
+    assert "sajat_hasonlat" in methods and "gondolat_ellentet" in methods
+
+
+def test_example_is_left_out_unless_its_themes_match():
+    ideas = suggest(_ctx())
+    assert any(not i.example for i in ideas)
+    for idea in ideas:
+        if idea.example and not idea.id.startswith("igehely:"):
+            (entry,) = [e for e in engine.examples()[idea.method] if e["szoveg"] == idea.example]
+            assert entry["temak"] == [] or set(entry["temak"]) & set(engine.lemmas(STORY))
 
 
 def test_god_and_christ_are_never_offered_as_a_viewpoint():
@@ -253,7 +345,32 @@ def _project(at: AppTest) -> str:
 
 def test_box_gives_a_concrete_idea_on_opening_without_any_card():
     at = _app()
-    assert "Az igéből" in _box(at) and "Például" in _box(at)
+    assert "Az igéből" in _box(at) and "ct-idea-advice" in _box(at)
+
+
+def test_example_block_appears_only_when_there_is_an_example():
+    from cutting_table_idea_ui import idea_html
+
+    ideas = suggest(_ctx(spoken="Ahogy a dián is látszik, itt áll."))
+    with_example = next(i for i in ideas if i.example)
+    without = next(i for i in ideas if not i.example)
+    assert "<details" in idea_html(with_example) and "A mintapélda a Textus sajátja" in idea_html(with_example)
+    assert "<details" not in idea_html(without) and "mintapélda" not in idea_html(without)
+
+
+def test_previous_goes_back_and_next_returns_to_where_it_was():
+    at = _app()
+    assert at.button(key="ct_idea_back").disabled
+    seen = [_box(at)]
+    for _ in range(3):
+        at.button(key="ct_idea_next").click().run(timeout=60)
+        seen.append(_box(at))
+    for expected in (seen[2], seen[1]):
+        at.button(key="ct_idea_back").click().run(timeout=60)
+        assert _box(at) == expected
+    for expected in (seen[2], seen[3]):
+        at.button(key="ct_idea_next").click().run(timeout=60)
+        assert _box(at) == expected
 
 
 def test_paging_shows_every_idea_and_writes_nothing_into_the_project():
@@ -268,6 +385,17 @@ def test_paging_shows_every_idea_and_writes_nothing_into_the_project():
     at.button(key="ct_idea_next").click().run(timeout=60)
     assert _box(at) == seen[0]
     assert _project(at) == before and CUTTING_TABLE_KEY not in at.session_state
+
+
+def test_the_box_reads_what_was_written_into_the_spoken_field():
+    at = _app()
+    unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
+    at.text_area(key=f"ct_say_{unit_id}").input("Ahogy a dián is látszik, itt áll az ajtó.").run(timeout=60)
+    seen = [_box(at)]
+    for _ in range(14):
+        at.button(key="ct_idea_next").click().run(timeout=60)
+        seen.append(_box(at))
+    assert any("A szövegedből" in box and "dián" in box for box in seen)
 
 
 def test_shown_idea_stays_while_writing():

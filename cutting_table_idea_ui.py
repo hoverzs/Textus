@@ -2,13 +2,14 @@
 
 Megnyitáskor azonnal mutat egy ötletet a projektben már meglévő anyagból
 (`cutting_table_ideas`). Nem kér adatot, nem hív MI-t, és a projektbe semmit
-sem ír: a lapozás állása csak munkamenet-kulcs (`_ct_*`).
+sem ír: a lapozás állása csak munkamenet-kulcs (`_ct_*`). Az MI-segéd
+(`cutting_table_helper_ui`) a doboz alján, külön gombra indul.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from html import escape
 from typing import Any
 
@@ -16,6 +17,7 @@ import streamlit as st
 
 from bible_text_ui import get_bible_text_snapshot
 from cutting_table_data import unit_segments, unit_thought
+from cutting_table_helper_ui import render_helper
 from cutting_table_ideas import Idea, IdeaContext, split_verses, suggest
 from cutting_table_mentor_context import bible_input_from_snapshot, passage_belongs_to_reference
 from cutting_table_views import selected_unit_id, source_movement
@@ -23,6 +25,8 @@ from sermon_workshop_data import SERMON_WORKSHOP_KEY
 
 IDEA_STATE_KEY = "_ct_ideas"
 IDEA_NEXT_KEY = "ct_idea_next"
+IDEA_BACK_KEY = "ct_idea_back"
+MAX_TRAIL = 40
 
 _CARD_VERSES_RE = re.compile(r"\d+\s*[,:]\s*(\d+)(?:\s*[–-]\s*(\d+))?(?!\s*[,:]\s*\d)")
 
@@ -78,7 +82,7 @@ def build_idea_context(copy: Mapping[str, Any]) -> IdeaContext:
             if isinstance(i, Mapping) and str(i.get("content") or "").strip()
         ),
         thought=unit_thought(copy, unit) if unit else "",
-        spoken="\n".join(str(s.get("text") or "") for s in unit_segments(copy, unit)) if unit else "",
+        spoken="\n".join(str(s.get("text") or "") for s in unit_segments(copy, uid)) if unit else "",
         card_verses=_card_verses(str(unit.get("passage") or "")) if unit else frozenset(),
         card_images=tuple(ours),
         images=tuple(str(i["image"]) for i in images if str(i["image"]) not in ours),
@@ -91,29 +95,58 @@ def build_idea_context(copy: Mapping[str, Any]) -> IdeaContext:
 def _state() -> dict[str, Any]:
     state = st.session_state.get(IDEA_STATE_KEY)
     if not isinstance(state, dict):
-        state = {"current": {}, "seen": []}
+        # trail: kártyánként a mutatott ötletek sora; at: hol tart benne.
+        state = {"trail": {}, "at": {}, "seen": []}
         st.session_state[IDEA_STATE_KEY] = state
     return state
 
 
 def _show(uid: str, idea_id: str) -> None:
+    """Új ötlet a kártya sorának végére."""
     state = _state()
-    state["current"][uid] = idea_id
+    trail = [*state["trail"].get(uid, []), idea_id][-MAX_TRAIL:]
+    state["trail"][uid], state["at"][uid] = trail, len(trail) - 1
     state["seen"] = [i for i in state["seen"] if i != idea_id] + [idea_id]
+
+
+def _step(uid: str, ids: Collection[str], direction: int) -> int | None:
+    """A sor következő, még érvényes helye az adott irányban."""
+    state = _state()
+    trail, at = state["trail"].get(uid, []), state["at"].get(uid, 0)
+    here = trail[at] if at < len(trail) else ""
+    position = at + direction
+    while 0 <= position < len(trail):
+        if trail[position] in ids and trail[position] != here:
+            return position
+        position += direction
+    return None
 
 
 def current_idea(uid: str, ideas: tuple[Idea, ...]) -> Idea:
     """A kártyához legutóbb mutatott ötlet marad, amíg érvényes: írás közben
     nem cserélődik ki. Másik kártyán lehetőleg még nem látott ötlet jön."""
     state = _state()
-    shown = next((i for i in ideas if i.id == state["current"].get(uid)), None)
+    trail = state["trail"].get(uid, [])
+    here = trail[state["at"][uid]] if trail else None
+    shown = next((i for i in ideas if i.id == here), None)
     if shown is None:
         shown = next((i for i in ideas if i.id not in state["seen"]), ideas[0])
         _show(uid, shown.id)
     return shown
 
 
+def _previous_idea(uid: str, ids: tuple[str, ...]) -> None:
+    position = _step(uid, ids, -1)
+    if position is not None:
+        _state()["at"][uid] = position
+
+
 def _next_idea(uid: str, ids: tuple[str, ...]) -> None:
+    # Visszalépés után előbb oda jut vissza, ahonnan elindult.
+    position = _step(uid, ids, +1)
+    if position is not None:
+        _state()["at"][uid] = position
+        return
     seen = _state()["seen"]
     fresh = [i for i in ids if i not in seen]
     # Ha már mind sorra került, a legrégebben látott jön újra.
@@ -130,17 +163,23 @@ def idea_html(idea: Idea) -> str:
             f"<{tag}>{escape(idea.anchor)}</{tag}></div>"
         )
     basis = f"Módszer: {idea.source}" if idea.from_book else idea.source
+    example = own = ""
+    if idea.example:
+        example = (
+            '<details class="ct-idea-example"><summary>Mintapélda</summary>'
+            f'<p>{escape(idea.example)}</p><span class="ct-idea-kind">{escape(idea.example_kind)}</span></details>'
+        )
+        own = " A mintapélda a Textus sajátja."
     return (
-        f'<div class="ct-idea"><div class="ct-idea-main"><div class="ct-idea-title">{escape(idea.title)}</div>'
-        f'{anchor}<p class="ct-idea-advice">{escape(idea.advice)}</p></div>'
-        f'<div class="ct-idea-example"><span class="ct-idea-label">Például</span><p>{escape(idea.example)}</p>'
-        f'<span class="ct-idea-kind">{escape(idea.example_kind)}</span></div></div>'
-        f'<div class="ct-idea-source">{escape(basis.rstrip("."))}. A példa a Textus sajátja.</div>'
+        f'<div class="ct-idea"><div class="ct-idea-title">{escape(idea.title)}</div>'
+        f'<div class="ct-idea-body">{anchor}<p class="ct-idea-advice">{escape(idea.advice)}</p></div>{example}</div>'
+        f'<div class="ct-idea-source">{escape(basis.rstrip("."))}.{own}</div>'
     )
 
 
 @st.fragment
-def render_idea_box(copy: Mapping[str, Any]) -> None:
+def render_idea_box(copy: Mapping[str, Any], generate_fn: Callable[..., Any] | None = None) -> None:
+    """``generate_fn``: csak az MI-segéd élő módjához; a doboz maga nem hívja."""
     ctx = build_idea_context(copy)
     ideas = suggest(ctx)
     uid = selected_unit_id(copy)
@@ -154,16 +193,32 @@ def render_idea_box(copy: Mapping[str, Any]) -> None:
                 unsafe_allow_html=True,
             )
             if len(ideas) > 1:
-                st.button(
-                    "Másik ötlet",
-                    key=IDEA_NEXT_KEY,
-                    icon=":material/refresh:",
-                    on_click=_next_idea,
-                    args=(uid, tuple(i.id for i in ideas)),
-                )
+                ids = tuple(i.id for i in ideas)
+                with st.container(horizontal=True, gap="small", key="ct_idea_nav", width="content"):
+                    st.button(
+                        "Előző",
+                        key=IDEA_BACK_KEY,
+                        icon=":material/arrow_back:",
+                        type="tertiary",
+                        disabled=_step(uid, ids, -1) is None,
+                        on_click=_previous_idea,
+                        args=(uid, ids),
+                    )
+                    st.button(
+                        "Másik ötlet", key=IDEA_NEXT_KEY, icon=":material/refresh:", on_click=_next_idea, args=(uid, ids)
+                    )
         st.markdown(idea_html(idea), unsafe_allow_html=True)
         if not ctx.verses:
             st.caption("Ha betöltöd az igeszakasz szövegét, az ötletek ahhoz igazodnak.")
+        render_helper(copy, uid, ctx, ideas, idea, generate_fn)
 
 
-__all__ = ["IDEA_NEXT_KEY", "IDEA_STATE_KEY", "build_idea_context", "current_idea", "idea_html", "render_idea_box"]
+__all__ = [
+    "IDEA_BACK_KEY",
+    "IDEA_NEXT_KEY",
+    "IDEA_STATE_KEY",
+    "build_idea_context",
+    "current_idea",
+    "idea_html",
+    "render_idea_box",
+]

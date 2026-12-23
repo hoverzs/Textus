@@ -11,7 +11,10 @@ Opcionális főfül a sorrendben: Textusműhely → Igehirdetési műhely → **
 | `cutting_table_ui.py` | A fül felülete (`render_cutting_table_shell`), projektváltáskori resync, nézetválasztó, korlátfigyelmeztetés |
 | `cutting_table_ideas.py` | Ötletmotor: tiszta Python, felület, hálózat és MI nélkül |
 | `cutting_table_idea_ui.py` | Az ötletdoboz: a projekt meglévő anyagának összegyűjtése és a megjelenítés |
-| `idea_library/` | Az ötletmotor adatai: módszerek, mintapéldák, szólista (TOML) |
+| `cutting_table_relations.py` | Kapcsolatok a versek között: ismétlés, mozdulatsor, ellentét, kérdéssor (tiszta Python) |
+| `cutting_table_helper.py` | Az MI-segéd: kérés, prompt, válaszellenőrzés |
+| `cutting_table_helper_ui.py`, `cutting_table_helper_demo.py` | Az MI-segéd gombja és válasza az ötletdobozban; mintaválaszok a helyi bemutatóhoz |
+| `idea_library/` | Módszerkártyák (a helyi ötletek és az MI közös alapja), helyi tanácsok, mintapéldák, szólista, az MI-segéd utasítása |
 | `cutting_table_views.py` | A kártyák sora és a három nézet: Szerkesztés, Áttekintés, Halláspróba |
 | `cutting_table_style.py` | Stílus (a `--tx-*` tokenekkel) és a csak olvasó HTML-részek: kártyatartalom, arányos sáv, dramaturgiai görbe, idővonal, rács, motívumút, olvasónézet |
 
@@ -35,19 +38,32 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 2. **Elkészült:** szerkesztőfelület négy nézettel, majd vizuális és homiletikai finomítás; felületét a 4. pont váltotta fel.
 3. **Elkészült:** védett átadás az Íróasztalra, külön előnézet nélkül (lásd lent).
 4. **Elkészült (egyszerűsítés, 1. szakasz):** ötletdoboz, kétmezős kártya, három nézet.
-5. **Tervezett (2. szakasz):** kérésre két személyre szabott megfogalmazás MI-vel. A napi keretről és az átadott háttéranyagról előtte, mérések alapján kell dönteni.
+5. **Elkészült helyben (2. szakasz):** kapcsolatkereső ötletmotor, „Előző” gomb, elhagyható mintapélda, MI-segéd mintaválaszokkal. Élő hívás még nem volt: a `HELPER_LIVE_READY` kapcsoló hamis, ezért a gomb élő módú kiadásban nem jelenik meg.
+6. **Kiadás előtt kötelező:** külön engedélyezett élő próba, és a visszaállításkor lehetséges adatvesztés rendezése (40-nél több saját gondolat és vázlatpont együtt).
 
 ## Ötletdoboz
 
-A fül legtetején áll (a Halláspróbában nem), és kártya vagy vázlat nélkül is azonnal ad ötletet. Nem kér adatot, nem hív MI-t, és semmit nem ír a projektbe; a lapozás állása munkamenet-kulcs (`_ct_ideas`).
+A fül legtetején áll (a Halláspróbában nem), és kártya vagy vázlat nélkül is azonnal ad ötletet. Nem kér adatot, nem hív MI-t, és semmit nem ír a projektbe; a lapozás állása munkamenet-kulcs (`_ct_ideas`: kártyánként a mutatott ötletek sora, ezen lép az „Előző”).
 
 - **Miből dolgozik:** betöltött igeszöveg, fő gondolat, jóváhagyott felismerések, elfogadott képek, a vázlat illusztrációs iránya, valamint a kiválasztott kártya gondolata, szövege és igehelye. A saját jegyzetet nem olvassa. Más igehelyhez tartozó szöveget nem használ.
-- **Mit ad:** konkrét kapaszkodót (versszám és rövid részlet), egy-két mondatos tanácsot a talált szóra szabva, és egy mintapéldát. A példák csak minták, beszúró gomb nincs hozzájuk.
-- **Eredet.** `forras = "konyv"`: Mitchell Képszerű beszéd című könyvének feldolgozott részleteire épülő módszer, oldalszámmal. `forras = "textus"`: önálló módszer. A mintapéldák mind a Textus saját, elképzelt példái. A felület mindkettőt kiírja.
-- **Hogyan talál:** a szólista ragozott alakokat ismer fel (`kenyer*` kezdet, `bor` pontos alak, `-xyz*` kivétel), a többi módszer a mondat szerkezetére épül (kérdés, „De…”, „nem…, hanem…”, „mint a…”, felszólítás). Az igét nem értelmezi.
+- **Mit ad:** konkrét kapaszkodót (versszám és rövid részlet), egy-két mondatos tanácsot a talált szóra szabva, és csak akkor mintapéldát (összecsukva), ha a témája egyezik a találattal. A tanács önmagában is használható.
+- **Eredet.** Minden módszer egy módszerkártyára hivatkozik (`modszerkartyak.toml`: szabály, határ, forrás). `forras = "konyv"`: Mitchell Képszerű beszéd című könyvének feldolgozott részleteire épülő módszer, oldalszámmal. `forras = "textus"`: önálló módszer. A mintapéldák mind a Textus saját, elképzelt példái. A felület mindkettőt kiírja.
+- **Kapcsolatok az első helyen:** elmaradó vagy megváltozó folytatás, visszatérő mondat, mozdulatsor, egy tárgy útja, ellentétpár, kérdéssor, kimondott szó és hatása, hiány, Istenhez fordulás (csak zsoltárban és siralmakban). Ez megfigyelés, nem magyarázat: az okát nem állítja. A lelkész gondolatához is keres láthatót az igében (`[latszik]` a szólistában).
+- **Hogyan talál szavakat:** a szólista ragozott alakokat ismer fel (`kenyer*` kezdet, `bor` pontos alak, `-xyz*` kivétel), a többi módszer a mondat szerkezetére épül (kérdés, „De…”, „nem…, hanem…”, „mint a…”, felszólítás). Az igét nem értelmezi.
 - **Teológiai korlátok:** Isten és Jézus sosem választható nézőpont; a tiltásból nem lesz felszólítás; elbeszélésben a szereplőnek szóló parancs nem lesz a hallgató feladata; erőszakos mozdulat mellé nem kerül gondoskodó érintés.
 - **Sorrend:** előbb a kidolgozott, igehelyhez kötött ötletek (csak ha a jelszavaik a betöltött versekben vannak), aztán módszerenként egy, majd még egy találat. Azonos bemenetre azonos a sor. A kiválasztott kártya szavai és versei előrébb hoznak egy találatot. Írás közben a látható ötlet nem cserélődik ki.
 - **Bővítés:** új példa a `peldak.toml`-ba, új szó a `szolista.toml`-ba kerül; kódot csak új módszerhez kell írni.
+
+## MI-segéd
+
+Az ötletdoboz alján egy gomb: „Kidolgozás a saját anyagomból · MI”. Gondolat nélkül is működik, ilyenkor az igéből és a fő gondolatból indul.
+
+- **Mit ad:** egy összefüggést az ige és a gondolat között, legfeljebb két kimondható változatot a jellegük megnevezésével, ha van, a kapcsolatot egy másik kártyával és a kép határát. Azt is mondhatja: „Hagyd így”.
+- **Mit kap:** a kiválasztott kártya két mezőjét, a fő gondolatot, a verseket, a program megfigyeléseit, a többi kártya gondolatát, a jóváhagyott felismeréseket, az elfogadott képeket és az exegézis kapcsolódó bekezdéseit (legfeljebb 2500 karakter). A „Mit kap meg az MI?” ugyanabból a listából rajzol, mint a prompt (`sections`). Saját jegyzet, megjegyzés és próbajegyzet soha nem kerül bele.
+- **Módszertani alap:** ugyanazok a módszerkártyák. A könyv szövege nem megy ki, a forrást és az oldalszámot a program írja ki a választott kártyáról.
+- **Ellenőrzés:** válaszforma, átadott versek, idézetek betűre, át nem adott igehely, mondat- és szókeret, kitalált személyes emlék, két túl hasonló változat. Hibás válasz nem jelenik meg, új kérés magától nem indul. A teológiai pontosságot a program nem tudja megítélni.
+- **Beteszem:** a változat a tárolt szöveg végére kerül, visszavonható. Felülírni nem tud.
+- **Kapcsoló, hozzáférés, keret:** a Mentoré, a napi keret közös (`mentor_usage`).
 
 ## Szerkesztőfelület
 

@@ -390,6 +390,28 @@ def optional_call_kwargs(module: MentorModule) -> dict[str, Any]:
     return {"thinking_budget": module.thinking_budget, "allow_retries": False, "use_cache": False}
 
 
+def request_json(
+    generate_fn: Callable[..., Any], prompt: str, kwargs: Mapping[str, Any]
+) -> tuple[Any, str, tuple[str, ...]]:
+    """Pontosan egy hívás: (JSON-objektum, technikai kimenetel, hibakódok).
+
+    A kimenetel üres, ha a válasz értelmezhető volt; ismétlés soha. A mentor
+    és az ötletdoboz MI-segéde ugyanezen az úton hív."""
+    try:
+        raw = generate_fn(prompt, **_supported_kwargs(generate_fn, kwargs))
+    except MentorCallError as exc:
+        return None, exc.kind, ()
+    except Exception:  # noqa: BLE001 — a felületnek mindenképp válasz kell, szöveg nélkül
+        return None, OUTCOME_ERROR, ()
+    if not isinstance(raw, str) or not raw.strip():
+        return None, OUTCOME_INVALID, ("empty",)
+    text = raw.strip()
+    if text.startswith(("⚠️", "⏳")):
+        return None, _classify_provider_text(text), ()
+    obj = extract_json_object_strict_root(text)
+    return (obj, "", ()) if obj is not None else (None, OUTCOME_INVALID, ("not_json",))
+
+
 def ask_mentor(
     package: RulePackage,
     request: MentorRequest,
@@ -407,30 +429,11 @@ def ask_mentor(
         )
 
     prompt = build_prompt(question, request, module)
-    kwargs = build_call_kwargs(module, package, request)
-    call_kwargs = {
-        **_supported_kwargs(generate_fn, kwargs),
-        **_supported_kwargs(generate_fn, optional_call_kwargs(module)),
-    }
-    try:
-        raw = generate_fn(prompt, **call_kwargs)
-    except MentorCallError as exc:
-        return MentorOutcome(exc.kind, message=TECHNICAL_MESSAGES[exc.kind], calls=1, stamp=stamp)
-    except Exception:  # noqa: BLE001 — a felületnek mindenképp válasz kell, szöveg nélkül
-        return MentorOutcome(OUTCOME_ERROR, message=TECHNICAL_MESSAGES[OUTCOME_ERROR], calls=1, stamp=stamp)
-
-    if not isinstance(raw, str) or not raw.strip():
+    kwargs = {**build_call_kwargs(module, package, request), **optional_call_kwargs(module)}
+    obj, failure, failure_codes = request_json(generate_fn, prompt, kwargs)
+    if failure:
         return MentorOutcome(
-            OUTCOME_INVALID, message=TECHNICAL_MESSAGES[OUTCOME_INVALID], problems=("empty",), calls=1, stamp=stamp
-        )
-    text = raw.strip()
-    if text.startswith(("⚠️", "⏳")):
-        kind = _classify_provider_text(text)
-        return MentorOutcome(kind, message=TECHNICAL_MESSAGES[kind], calls=1, stamp=stamp)
-    obj = extract_json_object_strict_root(text)
-    if obj is None:
-        return MentorOutcome(
-            OUTCOME_INVALID, message=TECHNICAL_MESSAGES[OUTCOME_INVALID], problems=("not_json",), calls=1, stamp=stamp
+            failure, message=TECHNICAL_MESSAGES[failure], problems=failure_codes, calls=1, stamp=stamp
         )
     problems = validate_response(obj, request, module, package.response_schema)
     review = review_visible_text(obj, request)

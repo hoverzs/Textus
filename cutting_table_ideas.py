@@ -7,10 +7,13 @@ talált helyre szabva adja vissza az ötletet.
 
 Az ötlet mindig három részből áll:
 - kapaszkodó: egy konkrét hely az igéből vagy a lelkész saját anyagából;
-- tanács: a módszer egy-két mondatban, a talált szóra szabva;
-- példa: a Textus saját, elképzelt mintapéldája.
+- tanács: a módszer néhány mondatban, a talált helyre szabva; önmagában is
+  használható;
+- példa: a Textus saját, elképzelt mintapéldája, de csak akkor, ha a témája
+  valóban egyezik a találattal.
 
-A motor szavakat és mondatszerkezetet ismer fel, nem értelmezi az igét: az
+Elsőként a versek közötti kapcsolatokat keresi (`cutting_table_relations`),
+az egyes szavak csak utánuk következnek. A motor nem értelmezi az igét: az
 ötlet kiindulópont, a döntés a lelkészé.
 """
 
@@ -27,6 +30,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import cutting_table_relations as relations
+
 LIBRARY_DIR = Path(__file__).with_name("idea_library")
 BOOK_SOURCE = "Jolyon P. Mitchell: Képszerű beszéd"
 OWN_SOURCE = "A Textus saját módszere"
@@ -42,7 +47,22 @@ _CONCRETE = ("targy", "erintes", "hang", "mozdulat")
 _PEOPLE = ("szereplo", "nev")
 
 # Alappontszám: mennyire hálás kiindulópont a módszer, ha van mire épülnie.
+# A versek közötti kapcsolatok megelőzik az egyetlen szóra épülő ötleteket.
 _BASE: dict[str, int] = {
+    "elmarado": 48,
+    "fogalom": 52,
+    "sajat_hasonlat": 52,
+    "lanc": 44,
+    "gondolat_ellentet": 47,
+    "refren": 41,
+    "szo_es_hatas": 41,
+    "valtozo": 40,
+    "odafordulas": 40,
+    "felsorolas": 39,
+    "kerdessor": 39,
+    "ellentetpar": 38,
+    "hiany": 37,
+    "targy_utja": 35,
     "hasonlat": 33,
     "nezopont": 30,
     "reszlet": 28,
@@ -55,7 +75,7 @@ _BASE: dict[str, int] = {
     "lathato": 26,
     "motivum": 25,
     "felszolitas": 25,
-    "parhuzam": 24,
+    "parhuzam": 15,
     "megszolitas": 10,
 }
 
@@ -101,11 +121,13 @@ class Idea:
     anchor: str
     place: str
     advice: str
-    example: str
+    example: str  # üres, ha nincs valóban odaillő mintapélda
     example_kind: str
     source: str
     from_book: bool
     quoted: bool = True  # a kapaszkodó szó szerinti részlet (idézőjelbe kerül)
+    card: str = ""  # a módszerkártya azonosítója
+    detail: str = ""  # kapcsolatnál a másik szó szerinti részlet
 
 
 @dataclass(frozen=True)
@@ -128,6 +150,10 @@ class _Hit:
     kind: str = "Az igéből"
     tags: frozenset[str] = field(default_factory=frozenset)
     key: str = ""
+    # Kapcsolatnál a két szó szerinti részlet és a két hely („a 20. versben”).
+    first: str = ""
+    second: str = ""
+    where: tuple[str, str] = ("", "")
 
 
 # ---------------------------------------------------------------------------
@@ -173,8 +199,19 @@ def lexicon() -> dict[str, dict[str, _Pattern]]:
     return {
         category: {lemma: _pattern(spec, fold=category != "nev") for lemma, spec in entries.items()}
         for category, entries in raw.items()
-        if category != "suly"
+        if category not in ("suly", "latszik", "ellentet")
     }
+
+
+@lru_cache(maxsize=1)
+def _shown_by() -> dict[str, tuple[str, ...]]:
+    return {theme: tuple(names.split()) for theme, names in _load("szolista.toml")["latszik"].items()}
+
+
+@lru_cache(maxsize=1)
+def _opposites() -> tuple[relations.OppositeSides, ...]:
+    pairs = _load("szolista.toml")["ellentet"]["parok"]
+    return tuple((_pattern(a, fold=True).matches, _pattern(b, fold=True).matches) for a, b in pairs)
 
 
 @lru_cache(maxsize=1)
@@ -184,8 +221,20 @@ def _weights() -> dict[str, int]:
 
 
 @lru_cache(maxsize=1)
+def method_cards() -> dict[str, dict[str, Any]]:
+    """A módszerkártyák: a helyi ötletek és az MI-segéd közös alapja."""
+    return _load("modszerkartyak.toml")
+
+
+@lru_cache(maxsize=1)
 def methods() -> dict[str, dict[str, Any]]:
-    return {k: v for k, v in _load("modszerek.toml").items() if isinstance(v, dict)}
+    """A helyi ötletek szövege; a forrás és az oldalszám a kártyáról jön."""
+    out = {}
+    for name, entry in _load("modszerek.toml").items():
+        if isinstance(entry, dict):
+            card = method_cards()[entry["kartya"]]
+            out[name] = {**entry, "forras": card["forras"], "oldal": card.get("oldal", "")}
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -332,6 +381,22 @@ def _places(labels: list[str]) -> str:
     return _join(labels)
 
 
+def _in_verse(label: str) -> str:
+    """„20. vers” → „a 20. versben”; „45,3” → „a 45,3 versben”."""
+    if not label:
+        return ""
+    number = label.removesuffix(". vers")
+    article = "az" if number.startswith("5") or re.match(r"1(?:,|$)", number) else "a"
+    return f"{article} {number}. versben" if label.endswith(" vers") else f"{article} {number} versben"
+
+
+_NUMBERS = dict(zip(range(3, 11), "három négy öt hat hét nyolc kilenc tíz".split()))
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 _UNNAMED = frozenset({"apa", "anya", "gyermek", "testvér", "asszony", "férfi", "jövevény", "özvegy"})
 # Isten követe és az arctalan ellenség nem jó belehelyezkedési pont.
 _NOT_A_VIEWPOINT = frozenset({"angyal", "ellenség"})
@@ -385,7 +450,105 @@ class _Reader:
             key=f"{verse.label}:{word.lemma}",
         )
 
-    # --- módszerek ---
+    # --- kapcsolatok az igén belül ---
+
+    # Istenhez forduló beszéd csak imádságos könyvben biztosan az.
+    _PRAYER_BOOKS = frozenset({"PSA", "LAM"})
+
+    def connections(self) -> None:
+        texts = [v.text for v in self.ctx.verses]
+
+        def thing(word: str) -> str:
+            return next((lemma for category, lemma in _classify(word) if category == "targy"), "")
+
+        found = [
+            *relations.echoes(texts),
+            *relations.chains(texts),
+            *relations.object_paths(texts, thing),
+            *relations.opposites(texts, _opposites()),
+            *relations.question_series(texts),
+            *relations.enumerations(texts),
+            *relations.word_then_effect(texts),
+            *relations.absences(texts),
+        ]
+        if self.ctx.book.upper() in self._PRAYER_BOOKS:
+            found += relations.turn_to_prayer(texts)
+        for relation in found:
+            self._relation(relation)
+
+    def _relation(self, relation: relations.Relation) -> None:
+        verses = [self.ctx.verses[i] for i in relation.verses]
+        first, second, kind = relation.first, relation.second, relation.kind
+        tags = lemmas(f"{first} {second}")
+        score = 12.0 * any(self.card.get(lemma) for lemma in tags) + 5.0 * any(self.own.get(lemma) for lemma in tags)
+        score += 15.0 * any(v.number in self.ctx.card_verses for v in verses)
+        anchor, word = first, relation.word
+        if kind == "elmarado":
+            anchor = second
+        elif kind == "lanc":
+            anchor = first.replace(", ", " · ")
+            score += 2.0 * (int(word) - relations.MIN_CHAIN)
+        elif kind == "targy_utja":
+            # „csónak” a szótárban, „hajóban” az igében: az ige szava látszódjék.
+            seen = next((t for t in _tokens(f"{first} {second}") if ("targy", word) in _classify(t)), word)
+            shown = word if seen.casefold()[:2] == word[:2] else seen.casefold()
+            anchor = f"{_capital(shown)}: {len(verses)} versben tér vissza"
+            score += _weights().get(word, 0)
+            word = shown
+        elif kind == "ellentetpar":
+            anchor = f"{first} – {second}"
+            score += 3.0 * (len(verses) == 1)
+        elif kind == "odafordulas":
+            anchor = second
+        if word.isdigit():
+            word = _NUMBERS.get(int(word), word)
+        self._add(
+            kind,
+            score,
+            anchor=anchor,
+            place=_places([v.label for v in verses[:4]]),
+            word=word,
+            first=first,
+            second=second,
+            where=(_in_verse(verses[0].label) or "előbb", _in_verse(verses[-1].label) or "később"),
+            tags=frozenset(tags),
+            key=f"{kind}:{verses[0].label}:{(relation.word if kind == 'targy_utja' else first)[:24]}",
+        )
+
+    # --- a lelkész gondolata és az ige között ---
+
+    def thought_and_scripture(self) -> None:
+        ctx = self.ctx
+        themes = [lemma for t in _tokens(ctx.thought) for category, lemma in _classify(t) if category == "tema"]
+        for theme in dict.fromkeys(themes):
+            shown = _shown_by().get(theme, ())
+            candidates = [w for w in self.words if w.category in _CONCRETE and w.lemma in shown]
+            if not candidates:
+                continue
+            word = max(
+                candidates,
+                key=lambda w: (ctx.verses[w.verse].number in ctx.card_verses, -shown.index(w.lemma), -w.verse),
+            )
+            verse = ctx.verses[word.verse]
+            self._add(
+                "fogalom",
+                5.0 * (verse.number in ctx.card_verses),
+                anchor=_snippet(verse.text, word.surface),
+                place=verse.label,
+                word=theme,
+                other=word.surface.casefold(),
+                tags=frozenset({word.lemma}),
+                key=f"{theme}:{word.lemma}",
+            )
+            break
+        simile = _SIMILE_RE.search(ctx.thought) or _SIMILE_RE.search(ctx.spoken)
+        if simile and not re.match(r"mint a (?:többi|régi|mai)", simile.group(0)):
+            self._add("sajat_hasonlat", 0.0, anchor=_clip(simile.group(0), 14), kind="A gondolatodból", key="sajat_hasonlat")
+        turn = _NOT_BUT_RE.search(ctx.thought) or re.search(r"[^.!?]*,\s*(?:de|mégis|mégsem)\b[^.!?]*", ctx.thought)
+        if turn and ctx.verses:
+            self._add("gondolat_ellentet", 0.0, anchor=_clip(turn.group(0), 16), kind="A gondolatodból", key="fordulat")
+
+    # --- egyetlen szóra vagy mondatra épülő módszerek ---
 
     def words_in_scene(self) -> None:
         seen: set[tuple[str, str]] = set()
@@ -453,7 +616,10 @@ class _Reader:
                 category.setdefault(word.lemma, word.category)
                 if word.verse not in spots:
                     spots.append(word.verse)
+        followed = {lemma for h in self.hits if h.method == "targy_utja" for lemma in h.key.split(":")[2:]}
         for lemma, spots in places.items():
+            if lemma in followed:
+                continue  # a tárgy útja többet mond, mint a puszta ismétlődés
             if len(spots) < (3 if category[lemma] == "tema" else 2):
                 continue
             where = _places([self.ctx.verses[v].label for v in spots[:4]])
@@ -614,7 +780,7 @@ class _Reader:
 
     def own_material(self) -> None:
         ctx = self.ctx
-        for score, image in [(40, i) for i in ctx.card_images[:2]] + [(29, i) for i in ctx.images[:3]]:
+        for score, image in [(54, i) for i in ctx.card_images[:2]] + [(33, i) for i in ctx.images[:3]]:
             self.hits.append(
                 _Hit("sajat_kep", score, _clip(image, 16), kind="Elfogadott képed", tags=frozenset(lemmas(image)), key=image[:40])
             )
@@ -626,14 +792,24 @@ class _Reader:
             surface = next((t for t in _tokens(ctx.spoken) if t.casefold().startswith(words)), "")
             if surface:
                 self.hits.append(
-                    _Hit(method, 44, _snippet(ctx.spoken, surface), word=surface.casefold(), kind="A szövegedből", key=surface)
+                    _Hit(
+                        method,
+                        52,
+                        _snippet(ctx.spoken, surface),
+                        word=surface.casefold(),
+                        kind="A szövegedből",
+                        tags=_ANY,
+                        key=surface,
+                    )
                 )
         longest = max(re.split(r"[.!?…\n]+", ctx.spoken or ""), key=lambda s: len(s.split()), default="")
         count = len(longest.split())
         if count >= LONG_SENTENCE_WORDS:
-            self.hits.append(_Hit("szunet", 42, _clip(longest, 10), word=str(count), kind="A szövegedből", key="hossz"))
+            self.hits.append(_Hit("szunet", 50, _clip(longest, 10), word=str(count), kind="A szövegedből", tags=_ANY, key="hossz"))
 
     def read(self) -> list[_Hit]:
+        self.connections()
+        self.thought_and_scripture()
         self.words_in_scene()
         self.viewpoint()
         self.motifs()
@@ -645,6 +821,10 @@ class _Reader:
         self.own_material()
         return self.hits
 
+
+# A lelkész saját szövegére vagy az indulásra szóló módszer példája a fogást
+# mutatja be, ezért bármely témához illik.
+_ANY = frozenset({"általános"})
 
 _REQUEST_RE = re.compile(
     r"(?:jatok|jetek|ss[ae]tok|ssetek|ssátok|ssétek|zzatok|zzetek|zzátok|zzétek|tsátok|tsétek"
@@ -703,6 +883,7 @@ def _passage_specific(ctx: IdeaContext) -> list[Idea]:
                 source=_source(method),
                 from_book=method["forras"] == "konyv",
                 quoted=False,
+                card=method["kartya"],
             )
         )
     return out
@@ -712,17 +893,19 @@ def _source(method: Mapping[str, Any]) -> str:
     return f"{BOOK_SOURCE}, {method['oldal']}" if method["forras"] == "konyv" else OWN_SOURCE
 
 
-def _pick_example(hit: _Hit, themes: list[str], used: set[str], seed: int) -> dict[str, Any]:
-    pool = [e for e in examples()[hit.method] if e["szoveg"] not in used] or list(examples()[hit.method])
-
-    def fit(item: Mapping[str, Any]) -> int:
-        tags = set(item["temak"])
-        close = 6 * len(tags & hit.tags) + 2 * len(tags & set(themes[:3]))
-        return close or int("általános" in tags)
-
-    best = max(fit(e) for e in pool)
-    tied = [e for e in pool if fit(e) == best]
-    return tied[seed % len(tied)]
+def _pick_example(hit: _Hit, themes: list[str], used: set[str], seed: int) -> dict[str, Any] | None:
+    """Mintapélda csak akkor, ha minden témája ott van a találatban vagy a
+    szakasz fő témái között, és legalább egy magában a találatban."""
+    allowed = hit.tags | set(themes[:3])
+    fitting: dict[int, list[dict[str, Any]]] = {}
+    for item in examples().get(hit.method, ()):
+        tags = set(item["temak"]) or _ANY
+        if item["szoveg"] not in used and tags & hit.tags and tags <= allowed:
+            fitting.setdefault(len(tags & hit.tags), []).append(item)
+    if not fitting:
+        return None
+    best = fitting[max(fitting)]
+    return best[seed % len(best)]
 
 
 def _choose(ranked: list[_Hit]) -> list[_Hit]:
@@ -762,22 +945,38 @@ def suggest(ctx: IdeaContext) -> tuple[Idea, ...]:
         ideas.append(_build(hit, _pick_example(hit, themes, used, seed)))
         used.add(ideas[-1].example)
     for method in GENERAL_METHODS[: max(0, len(GENERAL_METHODS) - len(ideas))]:
-        hit = _Hit(method, 0, kind="", key="általános")
+        hit = _Hit(method, 0, kind="", tags=_ANY, key="általános")
         ideas.append(_build(hit, _pick_example(hit, themes, used, seed)))
         used.add(ideas[-1].example)
     return tuple(ideas)
 
 
 # Ezeknél a kapaszkodó a motor saját összefoglalása, nem idézet.
-_DESCRIBED = frozenset({"nezopont", "motivum", "lathato"})
+_DESCRIBED = frozenset({"nezopont", "motivum", "lathato", "lanc", "targy_utja", "ellentetpar", "kerdessor"})
+
+
+_WITH_DETAIL = frozenset({"elmarado", "valtozo", "targy_utja", "szo_es_hatas", "odafordulas"})
 
 
 def _advice(method: Mapping[str, Any], hit: _Hit) -> str:
     special = method.get("szavak", {})
-    return next((text for lemma, text in special.items() if lemma in hit.tags), method["tanacs"])
+    text = next((text for lemma, text in special.items() if lemma in hit.tags), method["tanacs"])
+    values = {
+        "szo": hit.word,
+        "Szo": _capital(hit.word),
+        "masik": hit.other,
+        "elso": hit.first,
+        "masodik": hit.second,
+        "hely1": hit.where[0],
+        "Hely1": _capital(hit.where[0]),
+        "hely2": hit.where[1],
+        "Hely2": _capital(hit.where[1]),
+    }
+    # Egy menetben: a beillesztett bibliai szöveg nem lehet újra helyőrző.
+    return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), text)
 
 
-def _build(hit: _Hit, example: Mapping[str, Any]) -> Idea:
+def _build(hit: _Hit, example: Mapping[str, Any] | None) -> Idea:
     method = methods()[hit.method]
     return Idea(
         id=f"{hit.method}:{hit.key}",
@@ -786,12 +985,14 @@ def _build(hit: _Hit, example: Mapping[str, Any]) -> Idea:
         anchor_kind=hit.kind,
         anchor=hit.anchor,
         place=hit.place,
-        advice=_advice(method, hit).replace("{szo}", hit.word).replace("{masik}", hit.other),
-        example=example["szoveg"],
-        example_kind="Elképzelt mai példa",
+        advice=_advice(method, hit),
+        example=example["szoveg"] if example else "",
+        example_kind="Elképzelt mai példa" if example else "",
         source=_source(method),
         from_book=method["forras"] == "konyv",
         quoted=hit.method not in _DESCRIBED,
+        card=method["kartya"],
+        detail=" / ".join(t for t in (hit.first, hit.second) if t and t != hit.anchor and hit.method in _WITH_DETAIL),
     )
 
 
@@ -804,6 +1005,7 @@ __all__ = [
     "examples",
     "lemmas",
     "lexicon",
+    "method_cards",
     "methods",
     "passage_ideas",
     "split_verses",

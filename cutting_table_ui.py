@@ -437,7 +437,7 @@ def render_cutting_table_shell(*, mentor_generate_fn: Callable[..., Any] | None 
     saved = copy is not None
     copy = copy or _draft_copy(overview)
     if st.session_state.get(VIEW_KEY) != VIEW_REHEARSAL:
-        render_idea_box(copy)
+        render_idea_box(copy, mentor_generate_fn)
     _render_table(table, copy, overview, mentor_generate_fn, saved=saved)
 
 

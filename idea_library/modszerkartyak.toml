@@ -1,0 +1,105 @@
+# Vágóasztal — módszerkártyák: a helyi ötletek és az MI-segéd közös alapja.
+#
+# Saját szavas, rövid összefoglalók; a könyv szövege nincs bennük.
+# forras = "konyv":  Jolyon P. Mitchell: Képszerű beszéd (magyar kiadás: Kolozsvár,
+#                    Exit, 2017) feldolgozott részleteire épül; `oldal` a feldolgozott
+#                    anyagban megadott hely. A felület ezt írja ki, soha nem az MI.
+# forras = "textus": önálló Textus-módszer, nem a könyvből való.
+#
+# szabaly: mit tegyünk · hatar: mikor nem való, vagy hol kell megállni.
+# Az MI-segéd minden kártyát megkap, a helyi módszerek a `kartya` mezővel
+# hivatkoznak rájuk (modszerek.toml).
+
+[reszlet]
+cim = "Egyetlen részlet"
+forras = "konyv"
+oldal = "174–175. és 202–205. o."
+szabaly = "Az ige egyetlen megfigyelhető részletéből indulj. Előbb legyen látható, csak utána értelmezd."
+hatar = "Ha a részlethez olyasmit kellene hozzáképzelni, amit az ige nem mond, maradj a kimondott szavaknál."
+
+[mozdulat]
+cim = "Mozdulat a jelző helyett"
+forras = "konyv"
+oldal = "174–175., 178–179. és 202–205. o."
+szabaly = "Azt mondd el, ki mit tesz, és milyen sorrendben. Az érzést a mozdulatból értse meg a hallgató."
+hatar = "Az igében kimondott érzelmet ne töröld, és ki nem mondott érzelmet ne tulajdoníts a szereplőnek."
+
+[hang]
+cim = "Ami hallatszik"
+forras = "konyv"
+oldal = "178–179. és 202–205. o."
+szabaly = "Figyelj arra, mi szólal meg, ki hallja, és mi történik a hang után. A csend is hallható."
+hatar = "Elképzelt hangot csak elképzelésként mondj. A szereplők ki nem mondott gondolatából ne legyen párbeszéd."
+
+[nezopont]
+cim = "Valaki más helyéről"
+forras = "konyv"
+oldal = "37–42. o."
+szabaly = "Mondd el ugyanazt a pillanatot annak a helyéről, akiről kevesebb szó esik: mit lát, mit hall, mikor tudja meg."
+hatar = "Isten és Jézus helyéről ne beszélj. A szereplőnek ne írj belső monológot, amiről az ige hallgat, az maradjon kérdés."
+
+[megszolitas]
+cim = "Kinek szól a mondat?"
+forras = "konyv"
+oldal = "37–42. o."
+szabaly = "Különítsd el, ki hallotta először a mondatot, és hol fordul a gyülekezet felé."
+hatar = "Egy személynek szóló ígéretből ne legyen mindenkire érvényes határidő vagy földi eredmény."
+
+[kerdes]
+cim = "A kérdés nyitva marad"
+forras = "konyv"
+oldal = "40–42. o."
+szabaly = "Az ige kérdését engedd megszólalni, és hagyj időt, mielőtt felelnél rá."
+hatar = "Ha a kérdésre a következő mondat felel, a feleletet se hagyd el."
+
+[motivum]
+cim = "Ami visszatér"
+forras = "konyv"
+oldal = "43–47. és 49. o."
+szabaly = "Kövesd, mi történik ugyanazzal a tárggyal, szóval vagy mondattal az elején és a végén. A változás vigye a gondolatot."
+hatar = "A közös szó önmagában még nem kapcsolat. Csak azt nevezd változásnak, ami a versekből megmutatható."
+
+[hasonlat]
+cim = "A kép határa"
+forras = "konyv"
+oldal = "206–209. o."
+szabaly = "Az ige saját képét bontsd ki, mielőtt újat keresnél. Döntsd el, melyik egy ponton világít meg valamit."
+hatar = "Ott engedd el a képet, ahol már mást mondana arról, ki cselekszik, ki felelős, vagy kié a kegyelem."
+
+[parhuzam]
+cim = "Mai párhuzam"
+forras = "konyv"
+oldal = "168–171. és 206–209. o."
+szabaly = "Mai helyzetet csak akkor hozz, ha ugyanaz a mozdulat vagy viszony látszik benne, mint az igében, és ugyanaz kezdeményez."
+hatar = "Másodlagos eszköz: ha az ige képe elég, hagyd el. Elképzelt esetet ne mondj el megtörténtként."
+
+[elobeszed]
+cim = "Aki csak egyszer hallja"
+forras = "konyv"
+oldal = "172–175. és 197–210. o."
+szabaly = "Rövid mondatokban, megnevezett szereplőkkel beszélj, hogy egyszeri hallásra is követhető legyen."
+hatar = "A jól érthető, ritmusos hosszú mondatot nem kell feldarabolni."
+
+[elhallgatas]
+cim = "Ami nem hangzik el"
+forras = "textus"
+szabaly = "Vedd észre, ami elmarad: a félbehagyott mondatot, a válasz nélküli kérdést, a hiányzó embert. Tarts ott csendet."
+hatar = "Az elmaradás okát ne találd ki. Csak annyit mondj, hogy az átadott versekben ez nem hangzik el."
+
+[ellentet]
+cim = "Két kép egymás mellett"
+forras = "textus"
+szabaly = "Az ige két oldalát egyforma röviden mutasd meg egymás mellett. Az összehasonlítást bízd a hallgatóra."
+hatar = "Ne nevezd ellentétnek, amit az ige egymás mellé rendel."
+
+[latvany]
+cim = "Látható és láthatatlan"
+forras = "textus"
+szabaly = "Mondd el előbb, mi látszana egy kimerevített képen, és csak azután azt, ami a képen nem látszik."
+hatar = "Azt is jelöld, ha a képen valamit te képzelsz hozzá."
+
+[kozvetlen]
+cim = "Kép nélkül is elég"
+forras = "textus"
+szabaly = "A rövid felszólítás, imádság, vallomás vagy ígéret önmagában is megszólít. Ilyenkor hagyd kép nélkül."
+hatar = "A közvetlen mondat se veszítse el, ki cselekszik, és kinek szól."

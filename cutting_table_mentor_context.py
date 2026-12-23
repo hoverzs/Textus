@@ -675,6 +675,11 @@ def _with_bible(request: MentorRequest, bible: BibleInput, candidates: tuple[str
     )
 
 
+def with_bible_and_stamp(request: MentorRequest, bible: BibleInput, candidates: tuple[str, ...]) -> MentorRequest:
+    """Versek és lenyomatok egy máshol összeállított kéréshez (MI-segéd)."""
+    return _finish(_with_bible(request, bible, candidates))
+
+
 def _finish(request: MentorRequest) -> MentorRequest:
     """Lenyomatok és méret — a tényleges kérésanyagból."""
     text_payload = {
@@ -732,4 +737,5 @@ __all__ = [
     "scope_builders",
     "sentence_spans",
     "split_sentences",
+    "with_bible_and_stamp",
 ]

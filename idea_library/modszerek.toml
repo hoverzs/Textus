@@ -1,30 +1,100 @@
-# Vágóasztal ötletmotor — módszerek.
+# Vágóasztal ötletmotor — a helyi ötletek szövege.
 #
-# forras = "konyv":  Jolyon P. Mitchell: Képszerű beszéd (magyar kiadás: Kolozsvár,
-#                    Exit, 2017) feldolgozott részleteire épül; `oldal` a feldolgozott
-#                    anyagban megadott hely.
-# forras = "textus": önálló Textus-módszer, nem a könyvből való.
-#
-# A példák (peldak.toml) mindig a Textus saját példái.
-# Helyőrzők: {szo} a talált szó, {idezet} rövid részlet az igéből,
-# {hely} „a 20. vers”, {helyen} „a 20. versben”, {masik} egy másik találat.
+# kartya: a módszer alapja (modszerkartyak.toml); onnan jön a forrás és az oldalszám.
+# A tanács önmagában is használható. Mintapélda nem jár mindegyikhez: csak akkor
+# jelenik meg (összecsukva), ha a témája egyezik azzal, amit a motor talált.
+# Helyőrzők: {szo} a talált szó, {masik} a másik találat, {elso} és {masodik}
+# szó szerinti részletek, {hely1} és {hely2} „a 20. versben”.
+
+# --- kapcsolatok az igén belül (cutting_table_relations.py) ---
+
+[elmarado]
+cim = "Ami másodszor már nem hangzik el"
+kartya = "elhallgatas"
+tanacs = "Ezek a szavak kétszer hangzanak el, de {hely2} már nincs ott a vége: „{elso}”. Olvasd fel egymás után a kettőt, és tarts csendet ott, ahol a félmondat elmarad. Az okát ne magyarázd meg helyette."
+
+[valtozo]
+cim = "Ugyanaz a mondat, másképp folytatva"
+kartya = "motivum"
+tanacs = "Kétszer indul ugyanúgy a mondat, és másképp folytatódik. {Hely2} már ezt halljuk: „{masodik}”. Mondd el mindkettőt azonos hangsúllyal, hogy a hallgató maga vegye észre a különbséget. Mi történt közben?"
+
+[refren]
+cim = "Ami újra elhangzik"
+kartya = "motivum"
+tanacs = "Ezek a szavak többször is elhangzanak. Ne foglald össze őket, hanem mondd ki minden alkalommal ugyanúgy. Figyeld meg, ki mondja, és mi változott körülötte két elhangzás között."
+
+[lanc]
+cim = "Mozdulatról mozdulatra"
+kartya = "mozdulat"
+tanacs = "{Szo} mozdulat követi egymást egyetlen versben. Mondd ki őket külön-külön, rövid mondatokban, ugyanebben a sorrendben. Jelzőt és magyarázatot ne tegyél közéjük: a sorrend elmondja, amit kell."
+
+[targy_utja]
+cim = "Egy tárgy útja"
+kartya = "motivum"
+tanacs = "Kövesd végig: „{szo}”. {Hely1} ezt halljuk: „{elso}”. {Hely2} már ezt: „{masodik}”. Mondd el egymás mellett a két pillanatot, és bízd a hallgatóra, mi változott."
+
+[ellentetpar]
+cim = "Két szó egymással szemben"
+kartya = "ellentet"
+tanacs = "Ez a két szó egymással szemben áll. Adj mindkettőnek egy-egy rövid mondatot az igéből, egyforma hosszút. Az összehasonlítást hagyd a hallgatóra."
+
+[kerdessor]
+cim = "Kérdés kérdés után"
+kartya = "kerdes"
+tanacs = "{Szo} kérdés hangzik el egymáshoz közel. Mondd ki őket egymás után, mindegyik után hagyj egy lélegzetnyi csendet, és csak a végén felelj. Figyeld meg, ki kérdez, és kitől várna választ."
+
+[szo_es_hatas]
+cim = "A kimondott szó, és ami utána lesz"
+kartya = "hang"
+tanacs = "Előbb ez a mondat hangzik el, és utána történik valami: „{masodik}”. A kettő közé ne tegyél magyarázatot, csak egy rövid szünetet. Így a hallgató is a szó után várja, mi lesz."
+
+[felsorolas]
+cim = "A hosszú sor ereje"
+kartya = "elobeszed"
+tanacs = "Ne rövidítsd le ezt a sort. Mondd ki tagonként, egyenletes tempóban, és az utolsó után állj meg. A sor hossza maga is mond valamit."
+
+[hiany]
+cim = "Aki vagy ami hiányzik"
+kartya = "elhallgatas"
+tanacs = "Az ige itt azt mondja el, ami nem történik meg. Mutasd meg az üres helyet: kinek kellett volna szólnia, adnia vagy ott lennie? Tedd fel kérdésként, és ne töltsd ki képzelt válasszal."
+
+[odafordulas]
+cim = "Amikor a beszédből imádság lesz"
+kartya = "megszolitas"
+tanacs = "{Hely1} még Istenről beszél: „{elso}”. {Hely2} már hozzá fordul. Tedd hallhatóvá ezt a fordulást: állj meg előtte, és a második mondatot úgy mondd, mint aki tényleg megszólít valakit."
+
+# --- a lelkész gondolata és az ige között ---
+
+[fogalom]
+cim = "A gondolatod, ahogyan az ige mutatja"
+kartya = "reszlet"
+tanacs = "A gondolatod fogalommal mondja: {szo}. Az ige itt valami láthatót ad: „{masik}”. Elmondható-e vele ugyanaz? Ha igen, kezdd ezzel, és utána próbáld ki, kell-e még a fogalom."
+
+[sajat_hasonlat]
+cim = "A te képed és az ige képe"
+kartya = "hasonlat"
+tanacs = "Saját képet választottál. Mondd ki magadnak, melyik egy ponton segít, és hol mondana már mást, mint az ige. Ha az ige is ad képet, próbáld el egyszer azzal is, és hasonlítsd össze a kettőt."
+
+[gondolat_ellentet]
+cim = "A mondatodnak két oldala van"
+kartya = "ellentet"
+tanacs = "A gondolatodban fordulat van. Keress az igében mindkét oldalához egy-egy szót vagy mozdulatot, és mondd el őket egymás mellett. A „hanem” vagy a „mégis” előtt vegyél levegőt."
+
+# --- egyetlen szóra vagy mondatra épülő ötletek ---
 
 [reszlet]
 cim = "Egyetlen részlet"
-forras = "konyv"
-oldal = "174–175. és 202–205. o."
-tanacs = "Maradj ennél az egy dolognál: „{szo}”. Mondd el, hol van és mit tesznek vele. A jelentését csak azután magyarázd, ha a hallgató már látja."
+kartya = "reszlet"
+tanacs = "Maradj ennél az egy dolognál: „{szo}”. Mondd el az ige szavaival, hol van, és mi történik vele. A jelentését csak azután bontsd ki, amikor a hallgató már maga előtt látja."
 
 [nezopont]
 cim = "Valaki más helyéről"
-forras = "konyv"
-oldal = "37–42. o."
+kartya = "nezopont"
 tanacs = "Állj most annak a helyére, akiről ritkábban esik szó: {szo}. Mit lát, mit hall, mikor érti meg, mi történik? Amit az ige nem mond el róla, azt hagyd meg kérdésnek."
 
 [hallhato]
 cim = "Kezdd azzal, ami hallatszik"
-forras = "konyv"
-oldal = "178–179. és 202–205. o."
+kartya = "hang"
 tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Mondd meg, honnan jön, és ki hallja. Utána tarts egy rövid csendet."
 
 [hallhato.szavak]
@@ -32,112 +102,101 @@ tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Mondd meg, honnan j
 
 [erintes]
 cim = "Kövesd a kezet"
-forras = "konyv"
-oldal = "178–179. és 202–205. o."
+kartya = "mozdulat"
 tanacs = "Itt valami kézzelfogható történik: „{szo}”. Mondd el egyetlen mondatban, ki nyúl kihez vagy mihez. Az érzést bízd a mozdulatra."
 
 [motivum]
 cim = "Visszatérő motívum"
-forras = "konyv"
-oldal = "43–47. és 49. o."
+kartya = "motivum"
 tanacs = "Ugyanaz tér vissza több helyen: {szo}. Mondd ki az elején, és hozd vissza a végén. Mi változott meg közben körülötte?"
 
 [hasonlat]
 cim = "Az ige saját képe"
-forras = "konyv"
-oldal = "206–209. o."
+kartya = "hasonlat"
 tanacs = "Itt maga az ige ad képet. Bontsd ki ezt, mielőtt újat keresnél. Döntsd el, melyik egy ponton világít meg valamit, és ott engedd is el."
 
 [parhuzam]
 cim = "Hétköznapi párhuzam"
-forras = "konyv"
-oldal = "168–171. és 206–209. o."
-tanacs = "Keress egy mai mozdulatot, amelyben ez látszik: {szo}. Nézd meg, ki teszi meg az első lépést az igében. A mai példában is ő kezdje."
+kartya = "parhuzam"
+tanacs = "Előbb az igében keresd meg, miből látszik ez: {szo}. Ki teszi meg az első lépést? Mai helyzetet csak akkor hozz mellé, ha abban is ugyanez az ember kezdi."
 
 [kerdes]
 cim = "Az ige kérdése"
-forras = "konyv"
-oldal = "40–42. o."
+kartya = "kerdes"
 tanacs = "Ezt a kérdést ne válaszold meg azonnal. Olvasd fel, tarts szünetet, és hagyd, hogy a hallgató előbb magában feleljen rá."
 
 [megszolitas]
 cim = "Kinek szól a mondat?"
-forras = "konyv"
-oldal = "37–42. o."
+kartya = "megszolitas"
 tanacs = "Állj meg a megszólítás előtt: „{szo}”. Mondd el, ki hallotta először ezt a szót, és csak utána fordulj vele a gyülekezethez."
 
 [kimerevites]
 cim = "Kimerevített pillanat"
-forras = "textus"
+kartya = "latvany"
 tanacs = "Állítsd meg itt a történetet, mint egy filmkockát. Ki hol van ebben a pillanatban, és merre mozdul? Mondj róla egy mondatot jelen időben, és csak aztán menj tovább."
 
 [lathato]
 cim = "Látható és láthatatlan"
-forras = "textus"
+kartya = "latvany"
 tanacs = "Mutasd meg előbb azt, amit le lehetne fényképezni: „{szo}”. Utána mondd ki, ami a képen nem látszana: „{masik}”. A kettő között elég egyetlen mondat."
 
 [felismeres]
 cim = "Fokozatos felismerés"
-forras = "textus"
+kartya = "elhallgatas"
 tanacs = "Itt fordul meg a gondolat. Mondd végig, ami előtte van, mintha még nem tudnád a folytatást. A fordulat előtt vegyél levegőt, és ne áruld el előre, mi következik."
 
 [ellentet]
 cim = "Két kép egymás mellett"
-forras = "textus"
-tanacs = "Az ige itt két dolgot állít szembe egymással. Adj mindkettőnek egy-egy rövid pillanatot a mai életből, azonos hosszúságban. A magyarázat maradjon ki közülük."
+kartya = "ellentet"
+tanacs = "Az ige itt két dolgot állít szembe egymással. Mondd el egymás mellett a kettőt, azonos hosszúságban. A „hanem” előtt vegyél levegőt, és a magyarázatot hagyd a végére."
 
 [felszolitas]
 cim = "A felszólítás egyetlen napon"
-forras = "textus"
+kartya = "kozvetlen"
 tanacs = "Az ige itt kér valamit: „{szo}”. Mutasd meg egyetlen napon, egyetlen ember életében, hol kezdődne el. Egy jelenet többet ér, mint egy lista."
 
 [sajat_kep]
 cim = "A már kiválasztott kép"
-forras = "konyv"
-oldal = "43–47. és 49. o."
+kartya = "motivum"
 tanacs = "Ezt a képet egyszer már kiválasztottad. Adj hozzá egyetlen igét, amely megmutatja, mi történik benne, és olvasd fel így, magyarázat nélkül."
 
 [vazlat_irany]
 cim = "Ami már ott van a vázlatodban"
-forras = "textus"
+kartya = "latvany"
 tanacs = "Ezt az irányt a vázlatod már megadta. Írd le egyetlen jelenetként: egy hely, egy ember, egy mozdulat."
 
 [jelzo]
 cim = "Mozdulat a jelző helyett"
-forras = "konyv"
-oldal = "174–175. o."
+kartya = "mozdulat"
 tanacs = "Ezt írtad: „{szo}”. Próbálj ki mellette egy megfigyelhető mozdulatot, aztán olvasd fel a jelző nélkül is. Szükség van még rá?"
 
 [szunet]
 cim = "Hol vennél levegőt?"
-forras = "konyv"
-oldal = "172–175. és 197–210. o."
+kartya = "elobeszed"
 tanacs = "Egy mondatod {szo} szóból áll. Mondd ki hangosan: ahol új szereplő vagy új gondolat jön, ott kezdj új mondatot, és nevezd meg újra, ki cselekszik."
 
 [vetites]
 cim = "Aki csak hallja"
-forras = "konyv"
-oldal = "172–175. és 197–210. o."
+kartya = "elobeszed"
 tanacs = "A szövegedben ez áll: „{szo}”. Mondd ki azt is, mire mutatnál, hogy az is követni tudja, aki csak a hangodat hallja."
 
 [altalanos]
 cim = "Indulj egyetlen cselekvéssel"
-forras = "konyv"
-oldal = "174–175. és 202–205. o."
+kartya = "reszlet"
 tanacs = "Képzeld el, hol találkozik valaki ezzel a kérdéssel hétfő reggel. Kezdd egyetlen mozdulattal, amelyet a hallgató maga elé tud képzelni."
 
 [altalanos_nezopont]
 cim = "Ki látná másként?"
-forras = "konyv"
-oldal = "37–42. o."
+kartya = "nezopont"
 tanacs = "Gondold végig, ki van még jelen, akiről nem szoktunk beszélni. Mondd el ugyanazt a pillanatot egyetlen mondatban az ő helyéről."
 
 [altalanos_keret]
 cim = "Ugyanaz az elején és a végén"
-forras = "konyv"
-oldal = "43–47. és 49. o."
+kartya = "motivum"
 tanacs = "Válassz egy egyszerű tárgyat vagy mondatot, amellyel elkezded. Térj vissza hozzá a végén, és mutasd meg, mi lett más."
 
+# --- kidolgozott ötletek ---
+#
 # Kidolgozott ötletek egy-egy konkrét igeszakaszhoz: csak akkor jelennek meg,
 # ha a betöltött szövegben minden megadott versben ott vannak a jelszavak.
 
