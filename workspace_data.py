@@ -165,6 +165,7 @@ EXCLUDED_SESSION_KEYS: frozenset[str] = frozenset(
         "_wd_draft_resync",
         "_wd_draft_resync_bumped",
         "_wd_draft_revision",
+        "_wd_draft_seeds",
         "_wd_outline_handoff_confirm",
         # "_wd_helper_chat" SZÁNDÉKOSAN NINCS itt (2026-09 audit fix) — lásd
         # PROJECT_NESTED_KEYS: a Segítő chat mostantól a projekt tartós
@@ -315,6 +316,8 @@ def build_workspace_payload(
     payload[SERMON_WORKSHOP_KEY] = normalize_sermon_workshop(
         state.get(SERMON_WORKSHOP_KEY)
     )
+    # Az Íróasztal kézirata is: a betöltés hiányzó kulcsnál üresre állítja.
+    payload[WRITING_DESK_KEY] = normalize_writing_desk(state.get(WRITING_DESK_KEY))
     return payload
 
 
