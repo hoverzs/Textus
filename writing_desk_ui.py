@@ -28,6 +28,7 @@ from writing_desk_chat import (
 from writing_desk_data import (
     WRITING_DESK_EXTRACT_KEYS,
     draft_content_from_widget,
+    draft_has_visible_content,
     draft_html_for_editor,
     ensure_writing_desk_state,
     set_writing_desk_draft,
@@ -61,6 +62,8 @@ WRITING_DESK_DRAFT_RESYNC_BUMPED_KEY = "_wd_draft_resync_bumped"
 WRITING_DESK_DRAFT_REVISION_KEY = "_wd_draft_revision"
 # A programból a mezőbe töltött értékek ujjlenyomatai (lásd `_is_stale_seed`).
 WRITING_DESK_DRAFT_SEEDS_KEY = "_wd_draft_seeds"
+# A Vágóasztalról lecserélt kézirat. Csak a munkamenetben él, egyetlen példány.
+WRITING_DESK_REPLACED_DRAFT_KEY = "_wd_replaced_draft"
 _DRAFT_TEXT_AREA_HEIGHT_PX = 700
 WORK_MATERIAL_SECTIONS: tuple[str, ...] = tuple(
     EXTRACT_LABELS[key] for key in WRITING_DESK_EXTRACT_KEYS
@@ -125,6 +128,8 @@ def begin_writing_desk_draft_resync() -> None:
     mountol — addig widget→durable tiltott.
     """
     desk = ensure_writing_desk_state(st.session_state)
+    # Másik munka kézirata ne legyen ide visszaállítható.
+    st.session_state.pop(WRITING_DESK_REPLACED_DRAFT_KEY, None)
     st.session_state[WRITING_DESK_DRAFT_RESYNC_FLAG] = True
     st.session_state.pop(WRITING_DESK_DRAFT_RESYNC_BUMPED_KEY, None)
     _seed_writing_desk_draft_widget(
@@ -226,6 +231,38 @@ def replace_writing_desk_draft_content(content: str) -> None:
     """
     set_writing_desk_draft(st.session_state, content)
     begin_writing_desk_draft_resync()
+
+
+def replace_writing_desk_draft_keeping_previous(content: str) -> None:
+    """Csere úgy, hogy az eddigi kézirat egy lépésben visszahozható marad."""
+    previous = writing_desk_draft_content(ensure_writing_desk_state(st.session_state))
+    replace_writing_desk_draft_content(content)
+    st.session_state[WRITING_DESK_REPLACED_DRAFT_KEY] = previous
+
+
+def restore_replaced_writing_desk_draft() -> None:
+    """Az előző és a mostani kézirat helyet cserél, így egyik sem vész el."""
+    flush_writing_desk_draft_from_widget()
+    previous = st.session_state.get(WRITING_DESK_REPLACED_DRAFT_KEY)
+    if not draft_has_visible_content(previous):
+        return
+    replace_writing_desk_draft_keeping_previous(previous)
+    st.toast("Az előző kézirat visszakerült.")
+
+
+def _render_replaced_draft_restore() -> None:
+    if not draft_has_visible_content(st.session_state.get(WRITING_DESK_REPLACED_DRAFT_KEY)):
+        return
+    st.button(
+        "Előző kézirat visszaállítása",
+        key="writing_desk_restore_draft",
+        icon=":material/undo:",
+        on_click=restore_replaced_writing_desk_draft,
+        help=(
+            "A mostani és az előző kézirat helyet cserél. "
+            "Addig érhető el, amíg ez a munka nyitva van."
+        ),
+    )
 
 
 def _render_notes_editor() -> None:
@@ -503,6 +540,7 @@ def render_writing_desk_shell(*, generate_fn: GenerateFn | None = None) -> None:
         context=WRITING_DESK_LABEL,
     )
     with work_surface("writing_desk_notes"):
+        _render_replaced_draft_restore()
         _render_notes_editor()
         _render_docx_export()
 
@@ -541,6 +579,7 @@ __all__ = [
     "WRITING_DESK_LABEL",
     "WRITING_DESK_MODE",
     "WRITING_DESK_ORIGINAL_LANGUAGE_KEY_PREFIX",
+    "WRITING_DESK_REPLACED_DRAFT_KEY",
     "apply_writing_desk_draft_resync_if_needed",
     "begin_writing_desk_draft_resync",
     "bump_writing_desk_draft_revision",

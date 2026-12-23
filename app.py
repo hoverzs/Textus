@@ -84,6 +84,18 @@ from writing_desk_ui import (
     render_writing_desk_shell,
 )
 from writing_desk_dev_seed import maybe_apply_writing_desk_dev_seed
+from cutting_table_data import (
+    CUTTING_TABLE_KEY,
+    cutting_table_has_content,
+    get_default_cutting_table,
+    normalize_cutting_table,
+)
+from cutting_table_ui import (
+    CUTTING_TABLE_LABEL,
+    CUTTING_TABLE_MODE,
+    begin_cutting_table_resync,
+    render_cutting_table_shell,
+)
 from workshop_nav_ui import (
     QUICK_TOOLS_TAB_LABELS,
     render_app_toolbar,
@@ -4668,6 +4680,12 @@ def deserialize_workspace(raw_bytes):
     )
     ensure_writing_desk_state(st.session_state)
     begin_writing_desk_draft_resync()
+    # Vágóasztal: a fájl munkapéldányai, régi fájlnál üres alap — ne
+    # maradjon bent az előző munka munkapéldánya.
+    st.session_state[CUTTING_TABLE_KEY] = normalize_cutting_table(
+        obj.get(CUTTING_TABLE_KEY)
+    )
+    begin_cutting_table_resync(st.session_state)
     _queue_project_widget_sync_from_state()
     # RESET 3B-6a: az importált fájl sosem tartalmazza ezeket (tisztán
     # futásidejű állapot) — a betöltés előtti, esetleg más tartalomhoz
@@ -4947,6 +4965,11 @@ def _apply_project_data_to_session(project_data: dict) -> None:
     st.session_state[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(
         project_data.get(WRITING_DESK_CHAT_KEY)
     )
+    # Vágóasztal (2026-12): régi projektnél hiányzó kulcs → üres alap.
+    st.session_state[CUTTING_TABLE_KEY] = normalize_cutting_table(
+        project_data.get(CUTTING_TABLE_KEY)
+    )
+    begin_cutting_table_resync(st.session_state)
     # Igehely-keresés alkalom típusa a háttérrel összhangban
     _occ_type = str(
         (st.session_state.get(OCCASION_CONTEXT_KEY) or {}).get("occasion_type") or ""
@@ -4991,6 +5014,8 @@ def _workspace_has_substantive_content() -> bool:
     if st.session_state.get("basket"):
         return True
     if writing_desk_has_content(st.session_state.get(WRITING_DESK_KEY)):
+        return True
+    if cutting_table_has_content(st.session_state.get(CUTTING_TABLE_KEY)):
         return True
     return False
 
@@ -5416,6 +5441,8 @@ def _clear_workspace_content() -> None:
     st.session_state[SERMON_WORKSHOP_KEY] = get_default_sermon_workshop()
     st.session_state[WRITING_DESK_KEY] = get_default_writing_desk()
     st.session_state[WRITING_DESK_CHAT_KEY] = normalize_writing_desk_chat(None)
+    st.session_state[CUTTING_TABLE_KEY] = get_default_cutting_table()
+    begin_cutting_table_resync(st.session_state)
     ensure_text_workshop_state(st.session_state)
     ensure_sermon_workshop_state(st.session_state)
     # Új munka: a felhasználó alapértelmezett homiletikai modellje.
@@ -6671,6 +6698,8 @@ def _build_payload(
     response_mime_type: str | None = None,
     response_schema: dict | None = None,
     temperature: float | None = None,
+    thinking_config: dict | None = None,
+    omit_temperature: bool = False,
 ) -> dict:
     """Összeállítja a Gemini REST kérés JSON body-ját (`model` = Flash vagy Flash Lite).
 
@@ -6684,6 +6713,11 @@ def _build_payload(
     Google Search grounding: `google_search` tool, ha `enable_google_search`.
     `temperature`: ha meg van adva, felülírja a session hőmérsékletét; különben
     a `st.session_state["temperature"]` (alap 0.3) érvényesül.
+    `thinking_config`: opcionális `generationConfig.thinkingConfig` (pl.
+    `{"thinkingBudget": 1024}` vagy `{"thinkingLevel": "low"}`); None esetén
+    a kérés változatlan, a modell saját alapértelmezése érvényes.
+    `omit_temperature=True`: a `temperature` mező kimarad (a Gemini 3.5+
+    modellek dokumentáltan figyelmen kívül hagyják, és az eltávolítását kérik).
     """
     task_block = (
         "==================================================\n"
@@ -6709,15 +6743,15 @@ def _build_payload(
         if temperature is not None
         else float(st.session_state.get("temperature", 0.3))
     )
-    gen_cfg: dict = {
-        "temperature": effective_temperature,
-    }
+    gen_cfg: dict = {} if omit_temperature else {"temperature": effective_temperature}
     if max_output_tokens is not None and int(max_output_tokens) > 0:
         gen_cfg["maxOutputTokens"] = int(max_output_tokens)
     if response_mime_type:
         gen_cfg["responseMimeType"] = str(response_mime_type)
     if response_schema is not None:
         gen_cfg["responseSchema"] = response_schema
+    if thinking_config:
+        gen_cfg["thinkingConfig"] = dict(thinking_config)
     payload = {
         "contents": [{"parts": [{"text": final_prompt}]}],
         "generationConfig": gen_cfg,
@@ -6744,6 +6778,11 @@ def generate_text(
     response_schema: dict | None = None,
     temperature: float | None = None,
     timeout_s: float | None = None,
+    model_override: str | None = None,
+    thinking_config: dict | None = None,
+    allow_retries: bool = True,
+    usage_sink: dict | None = None,
+    omit_temperature: bool = False,
 ):
     """EGYETLEN logikai Gemini-hívás — gomb-szintű egyediség garantált.
 
@@ -6775,13 +6814,31 @@ def generate_text(
     2E kontextuális elemzés) ennél rövidebb, konzervatívabb értéket adnak
     át, hogy egy lassú/elakadt Gemini-válasz ne tartsa szinkron blokkolva
     a Streamlit munkamenetet a teljes 120 másodpercig.
+
+    Opcionális, alapértelmezésben hatástalan bővítések (Vágóasztal mentor, M4):
+    `model_override`: ha meg van adva, ez a modell-ID érvényes a fül szerinti
+    és a saját kulcsos választás helyett (az üzemeltető által rögzített modell).
+    `thinking_config`: `generationConfig.thinkingConfig` — lásd `_build_payload`.
+    `allow_retries=False`: egyetlen HTTP-kísérlet; időtúllépés, 429 és 5xx
+    esetén sincs automatikus ismétlés és várakozás.
+    `usage_sink`: hívó által adott szótár, amelybe a függvény a kimenetel
+    gépi kódját (`status`), a modellt, a kísérletek számát, a késleltetést,
+    a `finishReason`-t és a `usageMetadata` tokenszámait írja. Szöveget nem.
+    `omit_temperature=True`: a kérésben nincs `temperature` (lásd `_build_payload`).
     """
+    def _sink(**values) -> None:
+        if usage_sink is not None:
+            usage_sink.update(values)
+
     api_key = _resolve_api_key().strip()
     if not api_key:
+        _sink(status="missing_key", attempts=0)
         return "⚠️ **Hiányzó API kulcs.** Add meg a Gemini API-kulcsot a Beállításokban (fogaskerék ikon), mielőtt elindítanád az elemzést."
 
-    model = resolve_gemini_model_for_tab(tab_label)
+    model = (str(model_override).strip() if model_override else "") or resolve_gemini_model_for_tab(tab_label)
     st.session_state["model_name"] = model
+    max_attempts = GEMINI_MAX_RETRIES if allow_retries else 1
+    _sink(model=model, attempts=0)
 
     if max_output_tokens is None:
         max_output_tokens = _default_max_output_tokens(tab_label)
@@ -6806,13 +6863,12 @@ def generate_text(
         f"{truncation_message or 'default'}|{truncation_notice_mode}|"
         f"{incomplete_response_message or 'allow_partial'}"
     )[:12]
-    prompt_hash = _hash_prompt(
-        prompt,
-        extra=(
-            f"{model}|{effective_temperature}|"
-            f"{_sys_key}|{_brv}|{_tok}|{_trunc_key}"
-        ),
-    )
+    _temp_key = "omit" if omit_temperature else effective_temperature
+    _extra = f"{model}|{_temp_key}|{_sys_key}|{_brv}|{_tok}|{_trunc_key}"
+    if thinking_config:
+        # Csak megadott beállításnál bővül, így a meglévő hívások kulcsa változatlan.
+        _extra += "|th=" + json.dumps(thinking_config, sort_keys=True)
+    prompt_hash = _hash_prompt(prompt, extra=_extra)
 
     # ─── 1. CACHE HIT ────────────────────────────────────────────────
     cache = st.session_state.setdefault("_call_cache", {})
@@ -6828,6 +6884,7 @@ def generate_text(
             "response_chars": len(cached_text),
             "latency_ms": 0,
         })
+        _sink(status="cache_hit", latency_ms=0)
         return cached_text
 
     # ─── 2. GLOBÁLIS COOLDOWN ────────────────────────────────────────
@@ -6844,6 +6901,7 @@ def generate_text(
                 "response_chars": 0,
                 "latency_ms": 0,
             })
+            _sink(status="cooldown", wait_s=int(remaining) + 1)
             return (
                 "⏳ **Kérlek várj néhány másodpercet az újabb generálás előtt.** "
                 f"(Még kb. {int(remaining) + 1} másodperc.)"
@@ -6860,7 +6918,8 @@ def generate_text(
     prompt_chars = len(prompt)
     last_error_msg = "⚠️ **Ismeretlen hiba történt a kérés közben.**"
 
-    for attempt in range(GEMINI_MAX_RETRIES):
+    for attempt in range(max_attempts):
+        _sink(attempts=attempt + 1)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         data = _build_payload(
             prompt,
@@ -6872,6 +6931,8 @@ def generate_text(
             response_mime_type=response_mime_type,
             response_schema=response_schema,
             temperature=temperature,
+            thinking_config=thinking_config,
+            omit_temperature=omit_temperature,
         )
 
         # log: BEFORE (kulcsforrás + auth még függőben)
@@ -6910,9 +6971,10 @@ def generate_text(
                 "⚠️ **Időtúllépés.** A Gemini szerver nem válaszolt időben. "
                 "Próbáld újra pár másodperc múlva, vagy rövidítsd a kérést / bontsd kisebb részekre."
             )
-            if attempt < GEMINI_MAX_RETRIES - 1:
+            if attempt < max_attempts - 1:
                 _time.sleep(GEMINI_RETRY_BASE_S * (2 ** attempt))
                 continue
+            _sink(status="timeout", latency_ms=latency_ms)
             return last_error_msg
         except requests.exceptions.ConnectionError as ce:
             try:
@@ -6927,6 +6989,7 @@ def generate_text(
                 "error_message": str(ce)[:300],
             })
             st.session_state["_last_api_call_ts"] = _time.time()
+            _sink(status="connection_error")
             return (
                 "⚠️ **Nincs internetkapcsolat.** Nem sikerült elérni a Gemini API-t. "
                 "Ellenőrizd a hálózati kapcsolatot."
@@ -6944,17 +7007,30 @@ def generate_text(
                 "error_message": str(e)[:300],
             })
             st.session_state["_last_api_call_ts"] = _time.time()
+            _sink(status="exception")
             return f"⚠️ **Ismeretlen hiba történt a kérés közben.**\n\n```\n{e}\n```"
 
         latency_ms = int((_time.time() - start_ts) * 1000)
         sc = response.status_code
         # cooldown timestamp frissítés MINDEN befejezett HTTP után
         st.session_state["_last_api_call_ts"] = _time.time()
+        _sink(http_status=sc, latency_ms=latency_ms)
 
         # ─── Sikeres válasz ─────────────────────────────────────────
         if sc == 200:
             try:
                 result = response.json()
+                if usage_sink is not None and isinstance(result, dict):
+                    _usage_raw = result.get("usageMetadata")
+                    _usage_raw = _usage_raw if isinstance(_usage_raw, dict) else {}
+                    _sink(
+                        usage={
+                            k: int(v)
+                            for k, v in _usage_raw.items()
+                            if isinstance(v, (int, float)) and not isinstance(v, bool)
+                        },
+                        model_version=str(result.get("modelVersion") or ""),
+                    )
                 candidate = result["candidates"][0]
                 parts = candidate.get("content", {}).get("parts", [])
                 text = "".join(
@@ -6992,6 +7068,7 @@ def generate_text(
                 finish_reason = candidate.get("finishReason", "STOP")
                 truncated = finish_reason == "MAX_TOKENS"
                 status_label = "200_OK" if not truncated else "200_TRUNCATED"
+                _sink(finish_reason=str(finish_reason or ""))
 
                 if not text.strip():
                     _debug_log_append({
@@ -7002,6 +7079,7 @@ def generate_text(
                         "error_message": "No text parts in Gemini response",
                         "auth_ok": True,
                     })
+                    _sink(status="empty")
                     return (
                         "⚠️ **A Gemini válasza üres volt.** "
                         "Próbáld újra, vagy fogalmazd át kissé a kérést."
@@ -7022,6 +7100,7 @@ def generate_text(
                         ),
                         "auth_ok": True,
                     })
+                    _sink(status="incomplete")
                     return incomplete_response_message
 
                 if enable_google_search:
@@ -7058,6 +7137,7 @@ def generate_text(
                     "generation_complete",
                     {"feature_name": _ga_feature, "status": "ok"},
                 )
+                _sink(status="truncated" if truncated else "ok")
                 return text
             except (KeyError, IndexError, ValueError):
                 err_msg = _log_http_error(model, sc, response)
@@ -7073,12 +7153,14 @@ def generate_text(
                     feedback = result.get("promptFeedback", {})
                     block_reason = feedback.get("blockReason")
                     if block_reason:
+                        _sink(status="blocked")
                         return (
                             f"⚠️ **A modell biztonsági okból elutasította a kérést.** "
                             f"(`{block_reason}`)\n\nFogalmazd át a kérést, vagy módosíts a tartalmon."
                         )
                 except Exception:
                     pass
+                _sink(status="unparseable")
                 return (
                     "⚠️ **A válasz üres vagy értelmezhetetlen volt.** "
                     "Próbáld újra, vagy módosíts kissé a kérdésen."
@@ -7094,6 +7176,7 @@ def generate_text(
                 "latency_ms": latency_ms,
                 "error_message": err_msg[:300],
             })
+            _sink(status="not_found")
             return (
                 "⚠️ **A modellnév vagy API elérés hibás.**\n\n"
                 f"**Részletek (Google):**\n```\n{err_msg}\n```"
@@ -7110,9 +7193,10 @@ def generate_text(
                 "latency_ms": latency_ms,
                 "error_message": f"{err_msg} (wait={wait_s}s)"[:300],
             })
-            if attempt < GEMINI_MAX_RETRIES - 1:
+            if attempt < max_attempts - 1:
                 _time.sleep(wait_s)
                 continue
+            _sink(status="rate_limited")
 
             # Free-tier konkrét detektálás: a Google a hibában maga jelzi,
             # hogy `generate_content_free_tier_requests` metrikát lépett túl
@@ -7160,9 +7244,10 @@ def generate_text(
                 "latency_ms": latency_ms,
                 "error_message": err_msg[:300],
             })
-            if attempt < GEMINI_MAX_RETRIES - 1:
+            if attempt < max_attempts - 1:
                 _time.sleep(GEMINI_RETRY_BASE_S * (2 ** attempt))
                 continue
+            _sink(status="server_error")
             return (
                 f"⚠️ **A Gemini szerver átmenetileg nem elérhető** (státusz: {sc}). "
                 "Próbáld újra pár másodperc múlva.\n\n"
@@ -7182,6 +7267,7 @@ def generate_text(
             _dbg_other["auth_ok"] = False
         _debug_log_append(_dbg_other)
         snippet = (response.text or "")[:400]
+        _sink(status="auth_error" if sc in (401, 403) else ("bad_request" if sc == 400 else "http_error"))
 
         if sc in (401, 403):
             return (
@@ -7205,6 +7291,7 @@ def generate_text(
             "error_code": "request_failed",
         },
     )
+    _sink(status="failed")
     return last_error_msg
 
 
@@ -7764,6 +7851,7 @@ _render_project_status_bar()
 _UI_MODE_LABELS = {
     "workshop": "Textusműhely",
     "sermon_workshop": "Igehirdetési műhely",
+    CUTTING_TABLE_MODE: CUTTING_TABLE_LABEL,
     WRITING_DESK_MODE: WRITING_DESK_LABEL,
 }
 
@@ -8006,6 +8094,7 @@ def render_original_text_panel() -> None:
 if st.session_state.get("ui_mode") not in (
     "workshop",
     "sermon_workshop",
+    CUTTING_TABLE_MODE,
     WRITING_DESK_MODE,
 ):
     st.session_state["ui_mode"] = "workshop"
@@ -8529,7 +8618,7 @@ if st.session_state.get("shell_panel") == "illustration_review":
         st.stop()
 
 render_workspace_switcher(
-    options=["workshop", "sermon_workshop", WRITING_DESK_MODE],
+    options=["workshop", "sermon_workshop", CUTTING_TABLE_MODE, WRITING_DESK_MODE],
     labels=_UI_MODE_LABELS,
     key="ui_mode",
 )
@@ -8541,6 +8630,18 @@ if st.session_state.get("ui_mode") == "sermon_workshop":
     except Exception:
         pass
     render_sermon_workshop_shell(generate_fn=generate_text)
+    st.stop()
+
+# Vágóasztal: opcionális, kézi munkafelület — szándékosan NEM kap
+# generate_fn-t, így MI-hívást szerkezetileg sem indíthat.
+if st.session_state.get("ui_mode") == CUTTING_TABLE_MODE:
+    try:
+        track_app_navigation()
+    except Exception:
+        pass
+    # A generate_text csak a mentor élő módjához kell ([mentor] mode = "live");
+    # alapértelmezésben (off) a Vágóasztal nem hív MI-t.
+    render_cutting_table_shell(mentor_generate_fn=generate_text)
     st.stop()
 
 if st.session_state.get("ui_mode") == WRITING_DESK_MODE:

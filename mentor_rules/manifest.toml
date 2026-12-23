@@ -1,0 +1,22 @@
+# Textus · Vágóasztal · Homiletikai mentor · szabálycsomag
+#
+# A szakmai szabályok adatok: a kérdések, a mentorutasítások, a döntési
+# szabályok, a keretek és az elfogadási próbák itt élnek. A kód csak
+# betölti, ellenőrzi és végrehajtja őket. A felhasználó egyetlen Mentort
+# lát: a hat szakmai dokumentum háttértudás, amelyből a kód az aktuális
+# nézethez tartozó rövid részt (modules/mentor/questions/) teszi a kérésbe.
+# Új adatmező vagy hatókör kódmódosítást igényel (cutting_table_mentor_rules.py).
+#
+# Forrás: Textus_Homiletikai_mentor_Claude_v01 (00_KEZDD_ITT, alapdokumentum
+# v01, mentor_valasz.schema.json, 06. modul), 2026-12-21. Kiegészítések
+# (2026-12-22): nyelvi kiegészítés 0.1 (közös utasítás és 06. modul) és
+# „Milyen határozottan szóljon a Mentor?” 0.1 (06. modul). A nézetek rövid
+# részei a 01–05. modul kivonatai (0.3.0).
+# 0.3.1: a 24 élő próba célzott javításai (elsőbbség, részletek megnevezése, átolvasás).
+
+package_version = "0.3.1"
+schema_version = "1"
+source_package = "Textus_Homiletikai_mentor_Claude_v01"
+
+# A betöltendő modulok, sorrendben. Mappanév = modulazonosító.
+modules = ["mentor"]

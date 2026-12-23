@@ -346,13 +346,20 @@ def test_primary_view_switcher_three_top_level_modes(monkeypatch):
 
 
 def test_app_navigation_has_writing_desk_top_level_mode():
-    """Forrásaudit: app.py-ban az Íróasztal harmadik fő munkafelületként él."""
+    """Forrásaudit: app.py-ban az Íróasztal fő munkafelületként él.
+
+    2026-12: a Vágóasztal opcionális negyedik fülként az Igehirdetési
+    műhely és az Íróasztal közé került; az Íróasztal közvetlen útja marad.
+    """
     from pathlib import Path
 
     app = Path(__file__).resolve().parents[1].joinpath("app.py").read_text(
         encoding="utf-8"
     )
-    assert 'options=["workshop", "sermon_workshop", WRITING_DESK_MODE]' in app
+    assert (
+        'options=["workshop", "sermon_workshop", CUTTING_TABLE_MODE, WRITING_DESK_MODE]'
+        in app
+    )
     assert "render_writing_desk_shell(generate_fn=generate_text)" in app
     assert "WRITING_DESK_MODE" in app
     assert "WRITING_DESK_LABEL" in app
