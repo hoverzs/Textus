@@ -293,7 +293,9 @@ def patched_app(replies, *, session: dict | None = None, api_key: str = "test-ke
         app_mod, "_cooldown_remaining", return_value=cooldown
     ), patch.object(app_mod, "_debug_log_append", MagicMock()), patch.object(
         app_mod, "track_event", MagicMock()
-    ), patch.object(app_mod._time, "sleep") as sleep:
+    ), patch.object(app_mod, "_time", MagicMock(wraps=app_mod._time)) as clock:
+        # Csak az alkalmazás saját várakozását számoljuk, más szálakét nem.
+        clock.sleep = sleep = MagicMock()
         st_mock.session_state = {
             "temperature": 0.3,
             "enable_cache": True,
