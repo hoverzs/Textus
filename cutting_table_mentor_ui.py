@@ -27,7 +27,7 @@ import streamlit as st
 
 from bible_text_ui import get_bible_text_snapshot
 from cutting_table_data import scenes_for_unit
-from cutting_table_mentor_access import may_use, reserve_for
+from cutting_table_mentor_access import may_use, reserve_for, uses_own_key
 from cutting_table_mentor_context import (
     STALENESS_TEXT_CHANGED,
     MentorRequest,
@@ -323,6 +323,14 @@ def preview_html(request: MentorRequest) -> str:
     return f'<div class="ct-mentor-preview">{"".join(rows)}</div>'
 
 
+def destination_html(state: Mapping[str, Any]) -> str:
+    """Élő módban, a „Kérdezem” előtt mindig látszik: hová megy a szöveg."""
+    text = "A „Kérdezem” gombra a szövegedből csak az előnézetben látható rész megy át a Google Gemini szolgáltatásnak."
+    if uses_own_key(state):
+        text += " Saját kulcsnál a Google a kulcsodhoz tartozó feltételek szerint kezeli."
+    return f'<div class="ct-mentor-never">{escape(text)}</div>'
+
+
 def answer_html(answer: Any, request: MentorRequest, *, earlier: bool = False) -> str:
     cls = _STATUS_CLASS.get(answer.status, "check")
     rows = []
@@ -429,6 +437,8 @@ def render_mentor_panel(copy: Mapping[str, Any], view: str, generate_fn: Generat
         st.markdown(scope_html(copy, view, request), unsafe_allow_html=True)
         with st.expander(_preview_summary(request), expanded=False, icon=":material/visibility:", key="ct_mentor_exp"):
             st.markdown(preview_html(request), unsafe_allow_html=True)
+        if mode == MENTOR_MODE_LIVE:
+            st.markdown(destination_html(st.session_state), unsafe_allow_html=True)
         if st.button(ASK_LABEL, key="ct_mentor_ask", type="primary", icon=":material/send:"):
             # Egy kattintás = legfeljebb egy hívás; a motor és az illesztő sem ismétel.
             _ask(request, mode=mode, config=config, generate_fn=generate_fn)

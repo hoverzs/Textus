@@ -1,8 +1,9 @@
-"""Mentor M6 (első kör): csak a tulajdonos fiókja, napi keret, zárt hibázás."""
+"""Mentor M6: bejelentkezett felhasználók, napi keret, zárt hibázás."""
 
 from __future__ import annotations
 
 import copy
+import json
 
 import pytest
 
@@ -44,43 +45,54 @@ def store(monkeypatch):
     return fake
 
 
-def _login(monkeypatch, **user):
+def _login(monkeypatch, user):
     import streamlit as st
 
     monkeypatch.setattr(st, "user", user)
-    monkeypatch.setattr(illustration_review_ui, "REVIEWER_EMAIL", "tulajdonos@example.com")
 
 
 @pytest.mark.parametrize(
     ("user", "allowed"),
     [
-        ({"is_logged_in": True, "email": "Tulajdonos@example.com"}, True),
-        ({"is_logged_in": True, "email": "mas@example.com"}, False),
-        ({"is_logged_in": False, "email": "tulajdonos@example.com"}, False),
-        ({"is_logged_in": True}, False),
+        ({"is_logged_in": True, "sub": "sub-1", "email": "a@example.com"}, True),
+        ({"is_logged_in": True, "sub": "sub-2"}, True),
+        ({"is_logged_in": False, "sub": "sub-1"}, False),
+        ({"is_logged_in": True, "sub": " "}, False),  # azonosító nélkül nincs kihez kötni a keretet
+        ({"is_logged_in": True, "email": "a@example.com"}, False),
         ({}, False),
+        (None, False),
     ],
 )
-def test_live_mentor_is_only_for_the_owner_account(monkeypatch, user, allowed):
-    _login(monkeypatch, **user)
+def test_live_mentor_is_for_every_signed_in_user_only(monkeypatch, user, allowed):
+    _login(monkeypatch, user)
     # A helyi gép kivétele az élő módra nem vonatkozik.
     monkeypatch.setattr(illustration_review_ui, "is_local_loopback_request", lambda: True)
-    assert access.may_use("live") is allowed
+    assert access.may_use("live") is allowed and not access.may_use("off")
 
 
-def test_demo_needs_the_local_machine_or_the_owner(monkeypatch):
-    _login(monkeypatch)
+def test_demo_is_only_for_the_local_machine(monkeypatch):
+    _login(monkeypatch, {"is_logged_in": True, "sub": "sub-1"})
     monkeypatch.setattr(illustration_review_ui, "is_local_loopback_request", lambda: False)
-    assert not access.may_use("demo") and not access.may_use("off")
+    assert not access.may_use("demo")
     monkeypatch.setattr(illustration_review_ui, "is_local_loopback_request", lambda: True)
     assert access.may_use("demo") and not access.may_use("off")
 
 
-def test_unreadable_login_means_no_access(monkeypatch):
-    import streamlit as st
+def test_each_user_has_a_separate_daily_limit(monkeypatch):
+    rows: dict[str, dict] = {}
 
-    monkeypatch.setattr(st, "user", None)
-    assert not access.is_owner()
+    def save(sub, prefs, revision):
+        rows[sub] = copy.deepcopy(prefs)
+        return True, prefs, revision + 1
+
+    monkeypatch.setattr(storage, "fetch_user_preferences", lambda sub: (copy.deepcopy(rows.get(sub, {})), 0))
+    monkeypatch.setattr(storage, "save_user_preferences", save)
+    config = MentorConfig(mode="live")
+    _login(monkeypatch, {"is_logged_in": True, "sub": "sub-1"})
+    assert [access.reserve_for(config, {}) for _ in range(16)] == [None] * 15 + [OUTCOME_LIMIT]
+    _login(monkeypatch, {"is_logged_in": True, "sub": "sub-2"})
+    assert access.reserve_for(config, {}) is None
+    assert {sub: row["mentor_usage"]["calls"] for sub, row in rows.items()} == {"sub-1": 15, "sub-2": 1}
 
 
 def test_daily_limit_stops_and_restarts_next_day(store):
@@ -135,3 +147,40 @@ def test_denied_reservation_never_reaches_the_model():
     with pytest.raises(MentorCallError) as err:
         caller("kérés")
     assert err.value.kind == OUTCOME_LIMIT and calls == [] and caller.calls == 0 and caller.last_usage is None
+
+
+def test_signed_in_user_gets_fifteen_shared_key_calls_and_sends_no_private_data(monkeypatch):
+    """A teljes út a kattintástól a HTTP-kérésig: keret, kulcs, kimenő adat."""
+    from cutting_table_mentor_engine import ask_mentor
+    from tests.cutting_table_mentor_fixtures import PROBES, TARGET_TEXT, build_state, make_request
+    from tests.test_cutting_table_mentor_live import LIVE, PACKAGE, _mentor_reply, patched_app
+
+    row: dict = {"prefs": {}, "revision": 0}
+
+    def save(_sub, prefs, expected):
+        assert expected == row["revision"]
+        row.update(prefs=copy.deepcopy(prefs), revision=expected + 1)
+        return True, prefs, row["revision"]
+
+    monkeypatch.setattr(storage, "_authenticated_sub", lambda: "SUB_PROBA_1")
+    monkeypatch.setattr(storage, "fetch_user_preferences", lambda _s: (copy.deepcopy(row["prefs"]), row["revision"]))
+    monkeypatch.setattr(storage, "save_user_preferences", save)
+
+    state, _cid, refs = build_state(with_probes=True)
+    request = make_request(state, refs)
+    with patched_app([_mentor_reply() for _ in range(15)]) as (app_mod, posts, _s):
+        outcomes = [
+            ask_mentor(
+                PACKAGE,
+                request,
+                LiveMentorCaller(app_mod.generate_text, LIVE, reserve=lambda: access.reserve_for(LIVE, {}), log=None),
+            )
+            for _ in range(16)
+        ]
+    assert [o.ok for o in outcomes] == [True] * 15 + [False]
+    assert outcomes[-1].kind == OUTCOME_LIMIT and len(posts) == 15
+    assert set(row["prefs"]) == {"mentor_usage"} and set(row["prefs"]["mentor_usage"]) == {"day", "calls"}
+    for url, sent in posts:
+        wire = url + json.dumps(sent, ensure_ascii=False, default=str)
+        assert TARGET_TEXT in wire and "SUB_PROBA_1" not in wire
+        assert not [name for name, probe in PROBES.items() if probe in wire]

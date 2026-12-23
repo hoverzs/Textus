@@ -109,8 +109,9 @@ A Halláspróba kivételével átmegy az igehirdetés fő gondolata és az érin
   - **Tokenmérés:** a `generate_text` a hívó által adott `usage_sink` szótárba írja a kimenetel gépi kódját és a `usageMetadata` számait (bemenet, kimenet, gondolkodás, összes, gyorsítótárazott). Az illesztő ebből hívásonként `MentorUsage` rekordot készít (`ct_mentor_usage`, legfeljebb 50), és egy szöveg nélküli `[MENTOR USAGE]` naplósort ír. `show_usage = true` mellett a válasz alatt egy mérési sor is megjelenik (csak üzemeltetői próbához).
   - **Technikai kimenetel** a gépi kódból, nem a hibaszövegből: időtúllépés, várakozás, túlterhelés (429/5xx), hiányzó kulcs, félbeszakadt válasz, egyéb szolgáltatói hiba. A felület mindig rögzített, rövid üzenetet mutat.
   - **Napi keret (D10):** közös kulccsal 15 hívás a konfigurálható induló érték, saját kulccsal nincs keret (`daily_limit_for`). A kikényszerítés: lásd a következő pontot.
-  - **Hozzáférés és költségvédelem, M6 első kör** (`cutting_table_mentor_access.py`):
-    - **Ki látja:** élő módban csak a tulajdonos bejelentkezett Google-fiókja (`is_authenticated_owner`, helyi kivétel nélkül). Másnak és vendégnek a gomb sem jelenik meg. A bemutató a fejlesztő saját gépén belépés nélkül is megy.
+  - **Hozzáférés és költségvédelem, M6** (`cutting_table_mentor_access.py`):
+    - **Ki látja:** élő módban minden bejelentkezett felhasználó, külön beállítás nélkül, a közös kulccsal. Vendégnek a gomb sem jelenik meg. A bemutató csak a fejlesztő saját gépén látszik.
+    - **Hová megy a szöveg:** a „Kérdezem” gomb fölött mindig olvasható, hogy az előnézetben látható rész a Google Gemini szolgáltatáshoz kerül.
     - **Kikapcsolás:** `[mentor] mode = "off"` a titkokban, új telepítés nélkül. A Vágóasztal ilyenkor teljes értékű marad.
     - **Napi keret:** a hívás előtt foglal helyet a meglévő `user_preferences` tárolóban (`mentor_usage`: nap UTC szerint és darabszám). Új munkamenet vagy újraindítás nem nullázza. A sikertelen és a várakozás miatt elmaradt hívás is számít. Ha a tároló nem érhető el, nem indul kérés.
     - **Egy hívás felső határa:** legfeljebb 30 000 karakter anyag, 2048 kimeneti token, egyetlen kísérlet.

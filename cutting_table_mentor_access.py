@@ -1,9 +1,9 @@
-"""Vágóasztal mentor — hozzáférés és napi keret (M6, első kör).
+"""Vágóasztal mentor — hozzáférés és napi keret (M6).
 
-Hozzáférés: élő módban kizárólag a tulajdonos bejelentkezett Google-fiókja
-éri el a mentort. Ugyanaz a kapu dönt, mint az illusztráció-ellenőrzőnél
-(``is_authenticated_owner``), helyi kivétel nélkül. A hálózat nélküli
-bemutató a fejlesztő saját gépén (szigorú loopback) belépés nélkül is megy.
+Hozzáférés: élő módban minden bejelentkezett felhasználó eléri a mentort,
+vendég nem (helyi gépen sem). A belépést ugyanaz a hitelesített Google
+``sub`` igazolja, amelyhez a napi keret is tartozik. A hálózat nélküli
+bemutató csak a fejlesztő saját gépén (szigorú loopback) látszik.
 Bármilyen hiba: nincs hozzáférés.
 
 Napi keret: a hívás ELŐTT foglalunk egy helyet a fiókszintű tárolóban
@@ -27,17 +27,9 @@ USAGE_NAMESPACE = "mentor_usage"
 _SAVE_ATTEMPTS = 3  # csak revízióütközésnél; MI-hívást nem ismétel
 
 
-def is_owner() -> bool:
-    """A tulajdonos van-e hitelesítve bejelentkezve ebben a munkamenetben."""
-    try:
-        import streamlit as st
-
-        from illustration_review_ui import is_authenticated_owner
-
-        user = st.user
-        return is_authenticated_owner(is_logged_in=bool(user.get("is_logged_in", False)), email=user.get("email"))
-    except Exception:  # noqa: BLE001 - zártan hibázik
-        return False
+def is_signed_in() -> bool:
+    """Van-e hitelesített, azonosítható felhasználó ebben a munkamenetben."""
+    return bool(storage._authenticated_sub())
 
 
 def is_local_developer() -> bool:
@@ -51,9 +43,9 @@ def is_local_developer() -> bool:
 
 def may_use(mode: str) -> bool:
     if mode == MENTOR_MODE_LIVE:
-        return is_owner()
+        return is_signed_in()
     if mode == MENTOR_MODE_DEMO:
-        return is_local_developer() or is_owner()
+        return is_local_developer()
     return False
 
 
@@ -82,11 +74,15 @@ def reserve_daily_call(limit: int, *, today: str | None = None) -> str | None:
     return OUTCOME_QUOTA
 
 
+def uses_own_key(state: Mapping[str, Any]) -> bool:
+    """Ugyanaz a feltétel, mint amivel az alkalmazás kulcsot választ (``_resolve_api_key``)."""
+    return not state.get("using_builtin_key", True) and bool(str(state.get("api_key") or "").strip())
+
+
 def reserve_for(config: MentorConfig, state: Mapping[str, Any]) -> str | None:
     """D10: a közös kulcs hívásai napi keretesek, a saját kulcséi nem."""
-    own_key = not state.get("using_builtin_key", True) and bool(str(state.get("api_key") or "").strip())
-    limit = daily_limit_for(config, using_own_key=own_key)
+    limit = daily_limit_for(config, using_own_key=uses_own_key(state))
     return None if limit is None else reserve_daily_call(limit)
 
 
-__all__ = ["USAGE_NAMESPACE", "is_local_developer", "is_owner", "may_use", "reserve_daily_call", "reserve_for"]
+__all__ = ["USAGE_NAMESPACE", "is_local_developer", "is_signed_in", "may_use", "reserve_daily_call", "reserve_for", "uses_own_key"]
