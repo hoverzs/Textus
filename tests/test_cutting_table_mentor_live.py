@@ -683,6 +683,15 @@ def _render_live() -> None:
     render_cutting_table_shell(mentor_generate_fn=fake_generate_text)
 
 
+@pytest.fixture(autouse=True)
+def _signed_in_owner(monkeypatch):
+    """A tulajdonos van bejelentkezve; a napi keretet külön tesztek nézik."""
+    import cutting_table_mentor_access as access
+
+    monkeypatch.setattr(access, "is_owner", lambda: True)
+    monkeypatch.setattr(access, "reserve_daily_call", lambda limit: None)
+
+
 def _live_app(mentor: dict | None, **overrides) -> AppTest:
     state, _cid, _refs = build_state(with_probes=True)
     sw = get_default_sermon_workshop()
@@ -754,6 +763,30 @@ def test_live_panel_calls_once_per_click_with_the_configured_model():
 
     at = at.run(timeout=90)  # újrafuttatás kattintás nélkül: nincs új hívás
     assert len(_calls(at)) == 1
+
+
+def test_live_mentor_is_absent_for_everyone_else(monkeypatch):
+    import cutting_table_mentor_access as access
+
+    monkeypatch.setattr(access, "is_owner", lambda: False)
+    at = _live_app({"mode": "live"}, ct_mentor_open=True)
+    assert not at.exception
+    assert _button(at, "ct_mentor_toggle") is None and _button(at, "ct_mentor_ask") is None
+    assert "ct_view_row" not in str(at._tree) and _calls(at) == []
+
+
+def test_live_daily_limit_blocks_the_call_with_a_clear_message(monkeypatch):
+    import cutting_table_mentor_access as access
+
+    seen = []
+    monkeypatch.setattr(access, "reserve_daily_call", lambda limit: seen.append(limit) or "daily_limit")
+    at = _live_app({"mode": "live", "daily_limit_shared_key": 7})
+    _button(at, "ct_mentor_toggle").click()
+    at = at.run(timeout=90)
+    assert seen == []  # a megnyitás nem fogyaszt
+    _button(at, "ct_mentor_ask").click()
+    at = at.run(timeout=90)
+    assert seen == [7] and _calls(at) == [] and TECHNICAL_MESSAGES["daily_limit"] in _html(at)
 
 
 def test_live_usage_line_is_hidden_unless_the_operator_asks():

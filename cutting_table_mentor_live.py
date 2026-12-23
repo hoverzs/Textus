@@ -149,10 +149,13 @@ class LiveMentorCaller:
         generate_text_fn: Callable[..., Any],
         config: MentorConfig,
         *,
+        reserve: Callable[[], str | None] | None = None,
         log: Callable[[str], None] | None = print,
     ) -> None:
+        """``reserve``: a napi keret foglalása közvetlenül a hívás előtt; kimenetel-kódot ad, ha nem indulhat."""
         self._generate = generate_text_fn
         self._config = config
+        self._reserve = reserve
         self._log = log
         self.last_usage: MentorUsage | None = None
         self.calls = 0
@@ -179,6 +182,10 @@ class LiveMentorCaller:
             usage_sink=sink,
             timeout_s=self._config.timeout_s,
         )
+        if self._reserve is not None:
+            denied = self._reserve()
+            if denied:
+                raise MentorCallError(denied)
         self.calls += 1
         try:
             raw = self._generate(prompt, **call_kwargs)

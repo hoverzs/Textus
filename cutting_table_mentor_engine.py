@@ -68,6 +68,8 @@ OUTCOME_WAIT = "wait"
 OUTCOME_PROVIDER = "provider_error"
 OUTCOME_BUSY = "busy"
 OUTCOME_NO_KEY = "no_key"
+OUTCOME_LIMIT = "daily_limit"
+OUTCOME_QUOTA = "quota_unavailable"
 OUTCOME_ERROR = "error"
 
 TECHNICAL_MESSAGES: dict[str, str] = {
@@ -77,6 +79,8 @@ TECHNICAL_MESSAGES: dict[str, str] = {
     OUTCOME_WAIT: "Várj néhány másodpercet, és kérdezd meg újra.",
     OUTCOME_BUSY: "A szolgáltatás most túlterhelt. Próbáld újra később. A szöveged változatlan.",
     OUTCOME_NO_KEY: "A mentorhoz nincs beállítva MI-kulcs. A szöveged változatlan.",
+    OUTCOME_LIMIT: "A mentor mai kerete elfogyott. Holnap újra kérdezhetsz. A szöveged változatlan.",
+    OUTCOME_QUOTA: "A mentor napi kerete most nem ellenőrizhető, ezért nem indult kérés. Próbáld újra később. A szöveged változatlan.",
     OUTCOME_PROVIDER: "A szolgáltatás most nem érhető el. A szöveged változatlan.",
     OUTCOME_ERROR: "Váratlan hiba történt. A szöveged változatlan.",
 }
@@ -498,9 +502,11 @@ __all__ = [
     "OUTCOME_BUSY",
     "OUTCOME_ERROR",
     "OUTCOME_INVALID",
+    "OUTCOME_LIMIT",
     "OUTCOME_NO_KEY",
     "OUTCOME_OK",
     "OUTCOME_PROVIDER",
+    "OUTCOME_QUOTA",
     "OUTCOME_TIMEOUT",
     "OUTCOME_TRUNCATED",
     "OUTCOME_WAIT",

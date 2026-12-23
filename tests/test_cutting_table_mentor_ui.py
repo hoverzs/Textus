@@ -194,6 +194,14 @@ def _session(**overrides) -> dict:
     return session
 
 
+@pytest.fixture(autouse=True)
+def _local_developer(monkeypatch):
+    """A bemutató a fejlesztő saját gépén fut (szigorú loopback)."""
+    import cutting_table_mentor_access
+
+    monkeypatch.setattr(cutting_table_mentor_access, "is_local_developer", lambda: True)
+
+
 def _app(mode: str | None = "demo", **overrides) -> AppTest:
     at = AppTest.from_function(_render)
     if mode is not None:
@@ -225,6 +233,14 @@ def test_switched_off_mentor_leaves_the_cutting_table_unchanged(monkeypatch):
         assert _button(at, "ct_mentor_toggle") is None
         assert "ct_view_row" not in str(at._tree)
         assert "Homiletikai mentor" not in _html(at)
+
+
+def test_demo_is_hidden_from_visitors_of_a_public_host(monkeypatch):
+    import cutting_table_mentor_access
+
+    monkeypatch.setattr(cutting_table_mentor_access, "is_local_developer", lambda: False)
+    at = _app("demo", **{"ct_mentor_open": True})
+    assert not at.exception and _button(at, "ct_mentor_toggle") is None and _button(at, "ct_mentor_ask") is None
 
 
 @pytest.mark.parametrize("view", VIEWS)

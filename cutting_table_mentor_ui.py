@@ -27,6 +27,7 @@ import streamlit as st
 
 from bible_text_ui import get_bible_text_snapshot
 from cutting_table_data import scenes_for_unit
+from cutting_table_mentor_access import may_use, reserve_for
 from cutting_table_mentor_context import (
     STALENESS_TEXT_CHANGED,
     MentorRequest,
@@ -168,8 +169,9 @@ def _mode_for(config: MentorConfig, generate_fn: GenerateFn | None) -> str:
 
 
 def mentor_enabled(generate_fn: GenerateFn | None = None) -> bool:
-    """Üzemeltetői kapcsoló (D9) és használható szabálycsomag."""
-    if _mode_for(mentor_config(), generate_fn) == MENTOR_MODE_OFF:
+    """Üzemeltetői kapcsoló (D9), jogosult felhasználó és használható szabálycsomag."""
+    mode = _mode_for(mentor_config(), generate_fn)
+    if mode == MENTOR_MODE_OFF or not may_use(mode):
         return False
     return _package().usable
 
@@ -357,7 +359,7 @@ def _ask(
     generate_fn: GenerateFn | None = None,
 ) -> None:
     if mode == MENTOR_MODE_LIVE and config is not None and generate_fn is not None:
-        caller = LiveMentorCaller(generate_fn, config)
+        caller = LiveMentorCaller(generate_fn, config, reserve=lambda: reserve_for(config, st.session_state))
         with st.spinner("A mentor olvassa a szöveget…"):
             outcome = ask_mentor(_package(), request, caller)
         if caller.last_usage is not None:

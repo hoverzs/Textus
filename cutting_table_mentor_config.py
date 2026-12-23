@@ -11,7 +11,7 @@ sorrendben:
       mode = "off"                 # off | demo | live
       model = "gemini-3.6-flash"   # D8: az M5 vakpróba alapján; csak a mentoré
       timeout_s = 45
-      daily_limit_shared_key = 15  # D10: induló keret, a kezelése M6
+      daily_limit_shared_key = 15  # D10: napi hívások; 0 = nincs hívás
       show_usage = false           # mérési sor a válasz alatt (M5)
 
 Üzemmódok (D9): ``off`` az alapértelmezés, és minden ismeretlen vagy hibás
@@ -171,7 +171,7 @@ class MentorConfig:
 def daily_limit_for(config: MentorConfig, *, using_own_key: bool) -> int | None:
     """D10: napi mentorhívás-keret. Saját kulcsnál nincs keret (None).
 
-    Csak az érték; a számlálás és a kikényszerítés az M6 része."""
+    Csak az érték; a számlálás: ``cutting_table_mentor_access``."""
     if using_own_key:
         return None
     return int(config.daily_limit_shared_key)
