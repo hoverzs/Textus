@@ -10,7 +10,8 @@
    idézett részlet a versben és a kéziratban is pontosan megvan.
 3. **Belső azonosító.** A látható szövegben maradt ``v1``/``r1`` jelölést
    kizárólag az adott kérés megfeleltetése oldja fel (``v2`` → a kérésben
-   v2 alatt küldött vers száma, soha nem „2. vers”). Ismeretlen vagy nem
+   v2 alatt küldött vers száma, soha nem „2. vers”; ``r1`` → a részlet helye
+   a beszédben, ahogyan a kérésben szerepelt). Ismeretlen vagy nem
    feloldható azonosító esetén a válasz nem jelenhet meg.
 4. **Igehely.** A mentor csak átadott versre hivatkozhat. Át nem adott
    igehelyet kizárólag hiányzó forrásként nevezhet meg.
@@ -35,7 +36,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cutting_table_mentor_context import MentorRequest, VersePiece, sentence_spans
-from cutting_table_mentor_rules import STATUS_MISSING_SOURCE, VISIBLE_TEXT_FIELDS
+from cutting_table_mentor_rules import STATUS_MISSING_SOURCE, STATUS_NEEDS_CHECK, VISIBLE_TEXT_FIELDS
 
 # Elutasítás
 QUOTE_ALTERED = "quote_altered"  # megváltoztatott bibliai idézet
@@ -124,6 +125,13 @@ def _match(quote: str, text: str) -> str:
             continue
         return "exact"
     return found
+
+
+def _same_words_reordered(quote: str, text: str) -> bool:
+    """Ugyanazok a szavak egymás mellett, más sorrendben."""
+    needle, hay = sorted(tokens(quote)), tokens(text)
+    size = len(needle)
+    return any(sorted(hay[i : i + size]) == needle for i in range(len(hay) - size + 1))
 
 
 def similarity(quote: str, text: str) -> float:
@@ -303,7 +311,10 @@ def _check_quote(text: str, span: QuoteSpan, request: MentorRequest) -> tuple[st
     if result == "negation_cut":
         return ("", "") if _mentions_negation(text, span) else (QUOTE_NEGATION_CUT, "")
 
-    # 4. Feltűnően hasonlít egy vershez, de nem pontos.
+    # 4. Feltűnően hasonlít egy vershez, de nem pontos. A felcserélt szórend
+    # kétszavas idézetnél is megváltoztatott idézet.
+    if words > 1 and any(_same_words_reordered(quote, t) for t in _verse_texts(request.verses)):
+        return QUOTE_ALTERED, ""
     if words >= SIMILARITY_MIN_WORDS:
         to_verse = max((similarity(quote, t) for t in _verse_texts(request.verses)), default=0.0)
         to_manuscript = max((similarity(quote, t) for t in pieces), default=0.0)
@@ -335,8 +346,21 @@ _VERSE_TEXT_RE = re.compile(r"\bvers|\bige|bibli|fordítás|\bv\d+\b|\d+,\d+", r
 _CLAUSE_SPLIT_RE = re.compile(r"[,;–—]|\bés\b|\bde\b")
 _WORD_FOCUS_RE = re.compile(r"\bszó(?!\s+szerint|ról\s+szóra)|\bszav|kifejezés", re.IGNORECASE)
 
+# A lelkész két saját helyének összevetése („a két mondatban”). A „két szöveg”
+# nem ilyen: az a verset és a kéziratot is jelentheti.
+_OWN_PLACES_RE = re.compile(r"\b(?:két|mindkét|három)\s+(?:\w+\s+)?(?:mondat|részlet|jelenet|előfordulás|hely|kép)", re.IGNORECASE)
 
-def _literal_claim_fails(field_name: str, sentence: str, status: str, request: MentorRequest) -> bool:
+
+def _compares_own_places(clause: str, named: Sequence[str], request: MentorRequest) -> bool:
+    """Az egyezés a kézirat két helyéről szól-e. Idézett szónál ellenőrizzük is."""
+    if len(request.pieces) < 2 or not _OWN_PLACES_RE.search(clause):
+        return False
+    return all(sum(_match(q, p.text) == "exact" for p in request.pieces) > 1 for q in named)
+
+
+def _literal_claim_fails(
+    field_name: str, sentence: str, status: str, request: MentorRequest, about_bible: bool = True
+) -> bool:
     quotes, _ = find_quotes(sentence)
     # Az idézetek belseje nem befolyásolhatja a tagolást és a tagadást.
     masked = "".join(
@@ -359,6 +383,8 @@ def _literal_claim_fails(field_name: str, sentence: str, status: str, request: M
         if not (equality or wording or (status == "megtartando" and field_name != "proba")):
             continue  # kérés vagy leírás („szó szerint idézel…”), nem igazolás
         named = [q.text for q in quotes if a <= q.start < b] or [q.text for q in quotes]
+        if not about_bible and _compares_own_places(clause, named, request):
+            continue
         verses = _verse_texts(request.verses)
         pieces = [p.text for p in request.pieces]
         if wording and not equality and named:
@@ -417,6 +443,43 @@ def _number_list(numbers: Sequence[int]) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " és " + parts[-1]
 
 
+def _piece_places(request: MentorRequest) -> dict[str, str]:
+    """Részletazonosító → hely a beszédben, a lelkész jelölése nélkül. Ha egy
+    jelenetben több átadott részlet van, a sorszámuk is odakerül."""
+    places = {p.id: p.place.split(";")[0].strip() for p in request.pieces}
+    out: dict[str, str] = {}
+    seen: dict[str, int] = {}
+    for piece_id, place in places.items():
+        seen[place] = seen.get(place, 0) + 1
+        several = sum(p == place for p in places.values()) > 1
+        out[piece_id] = f"{place}, {seen[place]}. részlet" if several else place
+    return out
+
+
+def _piece_reference(
+    match: re.Match[str], ids: Sequence[str], suffix: str, noun: str, request: MentorRequest
+) -> str:
+    """„az r1 részletben” → „a részletben (1. vázlatpont, 1. jelenet)”,
+    „(r2)” → „(2. vázlatpont, 1. jelenet)”. Üres, ha nem oldható fel biztonsággal."""
+    if re.search(r"\d\s*[–\-]\s*r", match["ids"]):
+        return ""
+    places = _piece_places(request)
+    where = "; ".join(places[i] for i in dict.fromkeys(ids))
+    word = noun.strip()
+    if word and (suffix or not word.startswith(("mondat", "részlet", "szöveg"))):
+        return ""
+    if not word:
+        before = match.string[: match.start()]
+        if not suffix and before.rfind("(") > before.rfind(")"):
+            return (match["article"] or "") + where
+        if suffix and suffix not in _SUFFIXES:
+            return ""
+        word = "részlet" + {"sel": "tel"}.get(_SUFFIXES.get(suffix, ""), _SUFFIXES.get(suffix, ""))
+    article = match["article"] or ""
+    lead = ("A " if article.startswith("A") else "a ") if article else ""
+    return f"{lead}{word} ({where})"
+
+
 def _resolve_plain(
     text: str, request: MentorRequest, own_words: frozenset[str], target_id: str
 ) -> tuple[str, list[str], int]:
@@ -446,6 +509,12 @@ def _resolve_plain(
             return f"{lead}vizsgált{noun}"
         if not all(i in numbers or i in request.piece_ids for i in ids):
             return fail(ID_UNKNOWN)
+        if all(i in request.piece_ids for i in ids):
+            shown = _piece_reference(match, ids, suffix, noun, request)
+            if marker or not shown:
+                return fail(ID_UNRESOLVED)
+            resolved += 1
+            return shown
         if not all(i in numbers for i in ids):
             return fail(ID_UNRESOLVED)
         if re.search(r"\d\s*[–\-]\s*v", match["ids"]):
@@ -605,6 +674,9 @@ def review_visible_text(answer: Mapping[str, Any], request: MentorRequest) -> Te
     notices: list[str] = []
     texts: dict[str, str | None] = {}
     status = str(answer.get("allapot") or "")
+    about_bible = (
+        status == STATUS_NEEDS_CHECK or bool(answer.get("forrasok")) or makes_bible_claim(answer, request)
+    )
     for name in VISIBLE_TEXT_FIELDS:
         text = answer.get(name)
         if not isinstance(text, str):
@@ -624,7 +696,7 @@ def review_visible_text(answer: Mapping[str, Any], request: MentorRequest) -> Te
         ):
             problems.append(REFERENCE_UNSENT)
         for a, b in sentence_spans(text):
-            if _literal_claim_fails(name, text[a:b], status, request):
+            if _literal_claim_fails(name, text[a:b], status, request, about_bible):
                 problems.append(LITERAL_CLAIM)
         resolved_text, found, count = resolve_ids(text, request, str(answer.get("cel") or ""))
         problems += found

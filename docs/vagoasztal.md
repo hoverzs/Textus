@@ -114,4 +114,9 @@ A Halláspróba kivételével átmegy az igehirdetés fő gondolata és az érin
     - **Kikapcsolás:** `[mentor] mode = "off"` a titkokban, új telepítés nélkül. A Vágóasztal ilyenkor teljes értékű marad.
     - **Napi keret:** a hívás előtt foglal helyet a meglévő `user_preferences` tárolóban (`mentor_usage`: nap UTC szerint és darabszám). Új munkamenet vagy újraindítás nem nullázza. A sikertelen és a várakozás miatt elmaradt hívás is számít. Ha a tároló nem érhető el, nem indul kérés.
     - **Egy hívás felső határa:** legfeljebb 30 000 karakter anyag, 2048 kimeneti token, egyetlen kísérlet.
+  - **A 24 élő próba célzott javításai (0.3.1, 2026-12-23):**
+    - Több részlet összevetésekor a szövegben maradt `r1` jelölés a részlet beszédbeli helyére cserélődik. A tartományt és az ismeretlen jelölést továbbra is elutasítjuk.
+    - A lelkész két saját helyének „szó szerinti” összevetése nem számít bibliai egyezésnek, ha a válasz nem hivatkozik az igére.
+    - A felcserélt szórendű bibliai idézet már két szónál is megváltoztatott idézet.
+    - Az utasítás pontosabban írja le, mi előzi meg a nézet szempontját, és átolvasást kér az elírások ellen. Ennek a hatását csak élő próba mutatja meg; az még nem történt meg.
   - **A meglévő MI-funkciók változatlanok:** a `generate_text` új paraméterei (`model_override`, `thinking_config`, `allow_retries`, `usage_sink`) alapértelmezésben hatástalanok. A gyorsítótár kulcsa csak megadott `thinking_config` esetén bővül.

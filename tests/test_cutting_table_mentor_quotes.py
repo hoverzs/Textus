@@ -6,6 +6,8 @@ igehelyként szerepel.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from cutting_table_mentor_config import DEFAULT_MODEL, resolve_mentor_config
@@ -209,13 +211,70 @@ def test_ids_are_resolved_only_by_the_mapping_of_the_request(text, shown):
     [
         ("Halljuk a leleplezést (v7.v9) a kijelentés előtt?", ID_UNKNOWN),
         ("A v7 vers szerint.", ID_UNKNOWN),
-        ("Az r1-re figyelj.", ID_UNRESOLVED),
+        ("Az r1–r2 részletben.", ID_UNRESOLVED),
+        ("Az r1 számú részlet.", ID_UNRESOLVED),
+        ("Az r9 részletben.", ID_UNKNOWN),
+        ("Az r1 és a kapus, meg az r1 és v2 együtt.", ID_UNRESOLVED),
         ("A v2-vé alakul.", ID_UNRESOLVED),
         ("A „v2 vers” a döntő.", ID_UNRESOLVED),
     ],
 )
 def test_unknown_or_unresolvable_ids_are_rejected(text, code):
     assert code in _review(text).problems
+
+
+def _sermon(*texts: str) -> MentorRequest:
+    """Több vázlatpont egy kérésben, mint a Történetívben és a Képrácsban."""
+    base = _request(PLAIN)
+    places = ("1. vázlatpont, 1. jelenet", "2. vázlatpont, 1. jelenet; a lelkész jelölése: Fordulat", "3. vázlatpont, 2. jelenet")
+    texts = texts or ("Az első kép.", "A második kép.", "A harmadik kép.")
+    return replace(base, pieces=tuple(TextPiece(f"r{i}", p, t) for i, (p, t) in enumerate(zip(places, texts, strict=False), 1)))
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("Az r1 részletben felvetett kérdés.", "A részletben (1. vázlatpont, 1. jelenet) felvetett kérdés."),
+        ("A kép (r1) a végén (r3) tér vissza.", "A kép (1. vázlatpont, 1. jelenet) a végén (3. vázlatpont, 2. jelenet) tér vissza."),
+        ("Figyelj az r3-ra.", "Figyelj a részletre (3. vázlatpont, 2. jelenet)."),
+        # A lelkész jelölése nem része a helynek.
+        ("Ugyanaz a kép (r1, r2).", "Ugyanaz a kép (1. vázlatpont, 1. jelenet; 2. vázlatpont, 1. jelenet)."),
+    ],
+)
+def test_compared_pieces_are_named_by_their_place(text, shown):
+    review = review_visible_text({"allapot": "megtartando", "cel": "r3", "megfigyeles": text}, _sermon())
+    assert review.problems == () and review.texts["megfigyeles"] == shown
+
+
+def test_pieces_of_the_same_scene_stay_distinguishable():
+    shown = _review("Az r1-ben még nem tudjuk.").texts["megfigyeles"]
+    assert shown == "A részletben (1. jelenet, 1. részlet) még nem tudjuk."
+
+
+def _own_claim(text: str, request: MentorRequest, **extra):
+    answer = {"allapot": "merlegelendo", "cel": "r2", "forrasok": [], "megfigyeles": text, **extra}
+    return review_visible_text(answer, request).problems
+
+
+def test_comparing_two_places_of_the_sermon_is_not_a_bible_claim():
+    request = _sermon("A pad a kapunál áll.", "Este is a kapunál áll.", "Vége.")
+    text = "A pad képe szó szerint megegyezik a két mondatban, csak az időpont más."
+    assert _own_claim(text, request) == ()
+    # Ha idéz, az idézet mindkét helyen álljon ott.
+    assert _own_claim("A „kapunál áll” szó szerint azonos a két mondatban.", request) == ()
+    assert _own_claim("A „kapunál ül” szó szerint azonos a két mondatban.", request) == (LITERAL_CLAIM,)
+    # Bibliai vonatkozással, egyetlen részletnél vagy „két szöveg” mellett marad a szigor.
+    assert _own_claim(text, request, forrasok=["v1"]) == (LITERAL_CLAIM,)
+    assert _own_claim(text, request, allapot="ellenorizendo") == (LITERAL_CLAIM,)
+    assert _own_claim("A két szöveg szó szerint megegyezik.", request) == (LITERAL_CLAIM,)
+    assert _own_claim(text, replace(request, pieces=request.pieces[:1])) == (LITERAL_CLAIM,)
+
+
+def test_reordered_short_bible_quote_is_altered():
+    assert _review("Az igében szereplő „tanakodtak magukban” a döntő.").problems == (QUOTE_ALTERED,)
+    assert _review("Az igében szereplő „magukban tanakodtak” a döntő.").problems == ()
+    own = _request("A kapunál tanakodtak magukban.")
+    assert _review("A te „tanakodtak magukban” fordulatod él.", request=own).problems == ()
 
 
 def test_author_quote_stays_untouched_even_with_an_id_like_word():

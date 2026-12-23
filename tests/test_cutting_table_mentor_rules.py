@@ -47,7 +47,7 @@ def test_repository_package_loads_without_errors():
     assert module.visible_word_limit == 100
     assert module.max_variant_sentences == 2
     assert module.min_sources_for_bible_claim == 1  # D7
-    assert package.rules_version(module) == "0.3.0/mentor@0.1.0"
+    assert package.rules_version(module) == "0.3.1/mentor@0.1.0"
 
 
 def test_one_mentor_with_exactly_one_viewpoint_per_view():

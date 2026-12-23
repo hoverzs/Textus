@@ -1,6 +1,6 @@
 # Javítandó: a „Munkamenet mentése (.json)” nem viszi a teljes munkát
 
-**Állapot:** nyitott, külön javítandó feladat. A Vágóasztal fejlesztése során derült ki, és nem része annak (2026-12-21, b56a2bc).
+**Állapot:** részben javítva. Az Íróasztal kézirata és kivonatai (`writing_desk`) 2026-12-23 óta benne vannak a fájlban. A többi hiány nyitott, külön javítandó feladat. A Vágóasztal fejlesztése során derült ki, és nem része annak (2026-12-21, b56a2bc).
 
 ## A hiba
 
@@ -14,13 +14,12 @@ A Beállítások „Munkamenet mentése és betöltése” része azt írja, hog
 
 | Kulcs | Mi vész el |
 |---|---|
-| `writing_desk` | Az Íróasztal kézirata és kivonatai |
 | `writing_desk_chat` | Az Íróasztal Segítő chatje |
 | `text_workshop` | A Textusműhely (textus fő gondolata, felismerések, összegzés) |
 | `occasion_context` | Az alkalmi háttér |
 | `series_cadence`, `series_weeks` | A sorozattervező beállításai |
 
-A visszatöltés (`app.py`, `deserialize_workspace`) ráadásul a hiányzó `writing_desk` kulcsot **üres Íróasztalként** állítja be. Így egy mentés és visszatöltés kitörli az addig megírt kéziratot. A `text_workshop` és az `occasion_context` csak akkor íródik felül, ha a fájlban szerepel, ezért ezeknél az előző munka értéke bent maradhat. Ez másik irányú hiba: idegen tartalom szivároghat át.
+A javítás előtt mentett fájlokban a kézirat nincs benne, ezért azok visszatöltése továbbra is **üres Íróasztalt** ad (`app.py`, `deserialize_workspace`). A `text_workshop` és az `occasion_context` csak akkor íródik felül, ha a fájlban szerepel, ezért ezeknél az előző munka értéke bent maradhat. Ez másik irányú hiba: idegen tartalom szivároghat át.
 
 ## Kit érint
 

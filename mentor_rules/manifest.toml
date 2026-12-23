@@ -12,8 +12,9 @@
 # (2026-12-22): nyelvi kiegészítés 0.1 (közös utasítás és 06. modul) és
 # „Milyen határozottan szóljon a Mentor?” 0.1 (06. modul). A nézetek rövid
 # részei a 01–05. modul kivonatai (0.3.0).
+# 0.3.1: a 24 élő próba célzott javításai (elsőbbség, részletek megnevezése, átolvasás).
 
-package_version = "0.3.0"
+package_version = "0.3.1"
 schema_version = "1"
 source_package = "Textus_Homiletikai_mentor_Claude_v01"
 
