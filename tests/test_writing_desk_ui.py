@@ -1396,3 +1396,29 @@ def test_apptest_new_work_clears_editor_despite_stale_ccv2_state() -> None:
     if WRITING_DESK_DRAFT_REVISION_KEY in app.session_state:
         revision_after = int(app.session_state[WRITING_DESK_DRAFT_REVISION_KEY] or 0)
     assert revision_after == revision_before + 1
+
+def test_reappearing_old_editor_value_cannot_wipe_the_manuscript(monkeypatch):
+    """Betöltés → írás → fülváltás (Streamlit 1.58): a mező kulcsa alatt a
+    betöltéskori érték bukkan fel újra. A kézirat maradjon meg."""
+    import streamlit as st
+
+    from writing_desk_data import WRITING_DESK_KEY
+
+    session: dict = {}
+    monkeypatch.setattr(st, "session_state", session)
+    writing_desk_ui.begin_writing_desk_draft_resync()  # üres munka betöltése
+    old_seed = dict(session[WRITING_DESK_DRAFT_WIDGET_KEY])
+    writing_desk_ui.consume_writing_desk_draft_resync_flag()
+    session[WRITING_DESK_DRAFT_WIDGET_KEY] = {"html": "<p>Írt szöveg.</p>"}
+    writing_desk_ui.commit_writing_desk_draft_from_widget()
+
+    session[WRITING_DESK_DRAFT_WIDGET_KEY] = old_seed
+    writing_desk_ui.flush_writing_desk_draft_from_widget()
+    assert session[WRITING_DESK_KEY]["draft"]["content"] == "<p>Írt szöveg.</p>"
+    assert session[WRITING_DESK_DRAFT_WIDGET_KEY] == {"html": "<p>Írt szöveg.</p>"}
+
+    # A szándékos törlés viszont érvényes: azt a szerkesztő visszahívása írja be.
+    session[WRITING_DESK_DRAFT_WIDGET_KEY] = {"html": ""}
+    writing_desk_ui.commit_writing_desk_draft_from_widget()
+    writing_desk_ui.flush_writing_desk_draft_from_widget()
+    assert session[WRITING_DESK_KEY]["draft"]["content"] == ""
