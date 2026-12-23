@@ -5,7 +5,8 @@ A jobb oldali jegyzet/vázlat 4B-től szűkített HTML-t szerkesztő CCv2 mező.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+import hashlib
+from typing import Any, Callable, Mapping
 
 import streamlit as st
 
@@ -58,6 +59,8 @@ WRITING_DESK_DRAFT_WIDGET_KEY = "writing_desk_draft_input"
 WRITING_DESK_DRAFT_RESYNC_FLAG = "_wd_draft_resync"
 WRITING_DESK_DRAFT_RESYNC_BUMPED_KEY = "_wd_draft_resync_bumped"
 WRITING_DESK_DRAFT_REVISION_KEY = "_wd_draft_revision"
+# A programból a mezőbe töltött értékek ujjlenyomatai (lásd `_is_stale_seed`).
+WRITING_DESK_DRAFT_SEEDS_KEY = "_wd_draft_seeds"
 _DRAFT_TEXT_AREA_HEIGHT_PX = 700
 WORK_MATERIAL_SECTIONS: tuple[str, ...] = tuple(
     EXTRACT_LABELS[key] for key in WRITING_DESK_EXTRACT_KEYS
@@ -82,11 +85,35 @@ def bump_writing_desk_draft_revision() -> int:
 
 
 def _seed_writing_desk_draft_widget(content: Any, *, bump_revision: bool) -> None:
-    st.session_state[WRITING_DESK_DRAFT_WIDGET_KEY] = writing_desk_draft_widget_state(
-        content
-    )
+    seeded = writing_desk_draft_widget_state(content)
+    st.session_state[WRITING_DESK_DRAFT_WIDGET_KEY] = seeded
+    st.session_state[WRITING_DESK_DRAFT_SEEDS_KEY] = {
+        *(st.session_state.get(WRITING_DESK_DRAFT_SEEDS_KEY) or ()),
+        _seed_fingerprint(seeded["html"]),
+    }
     if bump_revision:
         bump_writing_desk_draft_revision()
+
+
+def _seed_fingerprint(html: str) -> str:
+    return hashlib.sha256(html.encode("utf-8")).hexdigest()
+
+
+def _is_stale_seed(current: Any, durable: str) -> bool:
+    """Régi, a programból betöltött érték-e, amely a mentett kéziratnál öregebb.
+
+    Streamlit 1.58-ban a mező eltűnésekor (fülváltás) a kulcs alatt egy korábbi,
+    betöltéskor beírt érték bukkan fel újra. A valódi szerkesztést az
+    `on_html_change` már a tartós kéziratba írta, ezért eltérésnél a tartós
+    kézirat az érvényes; különben fülváltáskor elveszne a szöveg.
+    """
+    if not isinstance(current, Mapping):
+        return False
+    html = writing_desk_draft_widget_html(current)
+    return (
+        html != writing_desk_draft_widget_state(durable)["html"]
+        and _seed_fingerprint(html) in (st.session_state.get(WRITING_DESK_DRAFT_SEEDS_KEY) or ())
+    )
 
 
 def begin_writing_desk_draft_resync() -> None:
@@ -128,6 +155,9 @@ def apply_writing_desk_draft_resync_if_needed() -> None:
         _seed_writing_desk_draft_widget(content, bump_revision=bump)
         if force:
             st.session_state[WRITING_DESK_DRAFT_RESYNC_BUMPED_KEY] = True
+        return
+    if _is_stale_seed(current, content):
+        _seed_writing_desk_draft_widget(content, bump_revision=False)
         return
     if isinstance(current, str):
         st.session_state[WRITING_DESK_DRAFT_WIDGET_KEY] = writing_desk_draft_widget_state(

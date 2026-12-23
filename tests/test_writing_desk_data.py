@@ -682,3 +682,14 @@ def test_widget_dict_and_legacy_string_commit_adapter():
         == "ELSŐ\nMÁSODIK"
     )
     assert draft_content_from_widget({"html": "<p><br></p>"}, "régi") == ""
+
+def test_session_file_carries_the_writing_desk():
+    """A letölthető munkamenet-fájl visszatöltve ugyanazt az Íróasztalt adja."""
+    from workspace_data import build_workspace_payload, sanitize_workspace_import_bytes
+
+    session: dict[str, Any] = {WRITING_DESK_KEY: _filled_extracts()}
+    set_writing_desk_draft(session, "<p>Kézirat <strong>vastag</strong> résszel.</p>")
+    payload = build_workspace_payload(version="t", state=session)
+    report = sanitize_workspace_import_bytes(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    assert not report.rejected
+    assert report.data[WRITING_DESK_KEY] == session[WRITING_DESK_KEY]
