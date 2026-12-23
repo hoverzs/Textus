@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import copy as copy_module
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -483,3 +484,30 @@ def test_starting_idea_stays_when_nothing_is_related():
     at = _app()
     start = _box(at)
     assert _write(at, "ct_thought", "Jó reggelt.") == start
+
+
+def test_a_spoken_voice_comes_before_the_wind():
+    text = "1 Nagy szél támadt a hegyen.\n2 A szél után halk hang hallatszott.\n3 Péter megállt."
+    sounds = [i for i in suggest(_ctx(text)) if i.method == "hallhato"]
+    assert sounds[0].place == "2. vers" and "„hang”" in sounds[0].advice
+    only_wind = next(i for i in suggest(_ctx("1 Nagy szél támadt a hegyen.\n2 Péter megállt.")) if i.method == "hallhato")
+    assert "mit tesz" in only_wind.advice and "csendet" not in only_wind.advice
+
+
+def test_following_a_movement_does_not_name_a_hand():
+    idea = next(i for i in suggest(_ctx("1 Anna letörölte a könnyeit.\n2 Péter hallgatott.")) if i.method == "erintes")
+    assert "kez" not in f"{idea.title} {idea.advice}".casefold() and "nyúl" not in idea.advice
+
+
+def test_john_never_names_the_mother_of_jesus():
+    text = (
+        "1 Ott állt az anyja, valamint a másik Mária és a harmadik Mária.\n"
+        "2 Meglátta az anyját, és így szólt a tanítványhoz: Vidd haza!\n3 A tanítvány odament, és befogadta."
+    )
+    here = _ctx(text)
+
+    def viewpoints(book):
+        return [i for i in suggest(replace(here, book=book)) if i.method == "nezopont"]
+
+    assert viewpoints("JHN") and not any("Mária" in f"{i.anchor}{i.advice}" for i in viewpoints("JHN"))
+    assert any("Mária" in i.anchor for i in viewpoints("LUK"))  # máshol a név marad

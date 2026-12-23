@@ -98,15 +98,16 @@ tanacs = "Állj most annak a helyére, akiről ritkábban esik szó: {szo}. Mit 
 [hallhato]
 cim = "Kezdd azzal, ami hallatszik"
 kartya = "hang"
-tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Csak azt mondd el róla, amit az ige is elárul: mi vagy ki szólal meg, és ki hallja. Utána tarts egy rövid csendet."
+tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Csak azt mondd el róla, amit az ige is elárul: mi vagy ki szólal meg, és ki hallja. Utána tarthatsz szünetet, de a jelenetbe csak akkor tegyél csendet, ha az ige is említi."
 
 [hallhato.szavak]
+"szél" = "Itt szél támad: „{szo}”. Mondd el, mit tesz az ige szerint. A hangját csak akkor írd le, ha az ige is megteszi."
 "csend" = "Itt a csend is beszél: „{szo}”. Mondd el, mi hallgat el, aztán hagyd, hogy a gyülekezet is hallja ezt a csendet, mielőtt továbbmész."
 
 [erintes]
-cim = "Kövesd a kezet"
+cim = "Kövesd a mozdulatot"
 kartya = "mozdulat"
-tanacs = "Itt valami kézzelfogható történik: „{szo}”. Mondd el egyetlen mondatban, ki nyúl kihez vagy mihez. Az érzést bízd a mozdulatra."
+tanacs = "Ezt az ige is láthatóvá teszi: „{szo}”. Mondd el egyetlen mondatban, ki mit tesz, és maradj annál a mozdulatnál, amelyet az ige megnevez. Az érzést bízd rá."
 
 [motivum]
 cim = "Visszatérő motívum"
@@ -116,7 +117,7 @@ tanacs = "Ugyanaz tér vissza több helyen: {szo}. Mondd ki az elején, és hozd
 [hasonlat]
 cim = "Az ige saját képe"
 kartya = "hasonlat"
-tanacs = "Itt maga az ige ad képet. Bontsd ki ezt, mielőtt újat keresnél. Döntsd el, melyik egy ponton világít meg valamit, és ott engedd is el."
+tanacs = "Itt maga az ige ad képet. Bontsd ki ezt, mielőtt újat keresnél. Figyeld meg, mi követi: ha több kép vagy cselekvés áll egymás után, a sorrendjük is mond valamit."
 
 [parhuzam]
 cim = "Hétköznapi párhuzam"

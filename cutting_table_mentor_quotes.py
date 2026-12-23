@@ -637,6 +637,23 @@ def _unsent_reference(text: str, request: MentorRequest) -> bool:
     return False
 
 
+_VERSE_LIST_RE = re.compile(
+    r"\b(\d+\.?(?:\s*(?:[-–,]|és|valamint)\s*(?:az?\s+)?\d+\.?)*)(?<=\.)\s*vers(?!eny|szak|láb|sor)"
+)
+
+
+def named_verses(text: str, request: MentorRequest) -> set[int]:
+    """Az idézőjeleken kívül megnevezett, ténylegesen átadott versek száma."""
+    plain = _outside_quotes(text)
+    named: set[int] = set()
+    for match in _VERSE_LIST_RE.finditer(plain):
+        for a, b in re.findall(r"(\d+)(?:\.?\s*[-–]\s*(\d+))?", match.group(1)):
+            named |= set(range(int(a), int(b or a) + 1))
+    for match in _PLAIN_REFERENCE_RE.finditer(plain):
+        named |= _reference_numbers(match.group(0), request) or set()
+    return named & {v.number for v in request.verses}
+
+
 def makes_bible_claim(answer: Mapping[str, Any], request: MentorRequest) -> bool:
     """A válasz a bibliai szövegről állít-e valamit: megnevezi, versre
     hivatkozik, vagy olyat idéz, ami csak az átadott versekben áll.

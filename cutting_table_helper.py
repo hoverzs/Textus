@@ -31,6 +31,7 @@ from cutting_table_mentor_context import (
     TextPiece,
     count_sentences,
     count_words,
+    sentence_spans,
     with_bible_and_stamp,
 )
 from cutting_table_mentor_engine import _INCOMPLETE_MARKER as INCOMPLETE_MARKER
@@ -49,11 +50,18 @@ from cutting_table_mentor_engine import (
     OUTCOME_WAIT,
     request_json,
 )
-from cutting_table_mentor_quotes import TEXT_PROBLEMS, makes_bible_claim, quotes_scripture, review_text, tokens
+from cutting_table_mentor_quotes import (
+    TEXT_PROBLEMS,
+    makes_bible_claim,
+    named_verses,
+    quotes_scripture,
+    review_text,
+    tokens,
+)
 from prompt_safety import wrap_untrusted_content
 
 HELPER_TAB_LABEL = "Vágóasztal MI-segéd"
-HELPER_VERSION = "3"
+HELPER_VERSION = "4"
 
 MAX_FINDINGS = 5  # a választott ötleten felül
 MAX_OTHER_CARDS = 12
@@ -76,6 +84,8 @@ VARIANT_KINDS: dict[str, str] = {
 }
 
 _SERIES_METHODS = frozenset({"lanc", "kerdessor", "felsorolas"})
+# Ezek a lelkész egy meglévő mondatát írják át, nem folytatják a szövegét.
+_REWRITES = frozenset({"jelzo", "szunet", "vetites"})
 _SCRIPTURE_KINDS = ("ige_szavaival", "ige_kepe", "nezopont")
 # A módszerkártyához illő változatok a közvetlen mondat mellett.
 _CARD_KINDS: dict[str, tuple[str, ...]] = {
@@ -84,10 +94,11 @@ _CARD_KINDS: dict[str, tuple[str, ...]] = {
     "kozvetlen": ("ige_szavaival",),
 }
 
+# A megőrzésről a modell előbb dönt, mint hogy a módszer szerint írni kezdene.
 _FIELDS = (
+    "hagyd_igy",
     "osszefugges",
     "forrasok",
-    "hagyd_igy",
     "valtozatok",
     "kartya",
     "kartya_kapcsolat",
@@ -128,10 +139,15 @@ class HelperRequest:
     images: tuple[str, ...] = ()
     exegesis: tuple[str, ...] = ()
     other_ids: frozenset[str] = frozenset()  # más kártyák a ``base.pieces`` között
+    target: str = ""  # átfogalmazásnál a lelkész átírandó mondata, betűre
 
     @property
     def ok(self) -> bool:
         return self.base.ok and self.chosen is not None
+
+    @property
+    def rewrites(self) -> bool:
+        return self.chosen is not None and self.chosen.method in _REWRITES
 
     @property
     def kinds(self) -> tuple[str, ...]:
@@ -151,6 +167,36 @@ class HelperRequest:
     def max_sentences(self) -> int:
         series = self.chosen is not None and self.chosen.method in _SERIES_METHODS
         return MAX_SERIES_SENTENCES if series else MAX_VARIANT_SENTENCES
+
+
+def sentences_in(text: str) -> list[tuple[int, int]]:
+    """A mondatok helye szóközök nélkül; a bekezdés vége mindig mondathatár."""
+    spans = []
+    for line in re.finditer(r"[^\n]+", text):
+        for a, b in sentence_spans(line.group(0)):
+            part = line.group(0)[a:b]
+            start = line.start() + a + len(part) - len(part.lstrip())
+            spans.append((start, start + len(part.strip())))
+    return spans
+
+
+def replace_sentence(text: str, old: str, new: str) -> str | None:
+    """Az ``old`` mondat helyén ``new``, minden más betűre változatlan.
+    ``None``, ha a mondat nem pontosan egyszer áll így a szövegben."""
+    found = [(a, b) for a, b in sentences_in(text) if text[a:b] == old]
+    if not old or len(found) != 1:
+        return None
+    a, b = found[0]
+    return text[:a] + new.strip() + text[b:]
+
+
+def _target_sentence(idea: Idea | None, spoken: str) -> str:
+    if idea is None or idea.method not in _REWRITES:
+        return ""
+    sentences = [spoken[a:b] for a, b in sentences_in(spoken)]
+    if idea.method == "szunet":
+        return max(sentences, key=count_words, default="")
+    return next((s for s in sentences if idea.word in tokens(s)), "")
 
 
 def _stems(text: str) -> set[str]:
@@ -265,7 +311,7 @@ def build_helper_request(
         lost = shown is None and bool(ideas)
         block = MentorBlock("idea_lost", IDEA_LOST) if lost else MentorBlock("nothing", NOTHING_TO_SEND)
         base = MentorRequest(**{**base.__dict__, "block": block})
-    return HelperRequest(base, shown, findings, notes, pictures, excerpt, other_ids)
+    return HelperRequest(base, shown, findings, notes, pictures, excerpt, other_ids, _target_sentence(shown, spoken))
 
 
 def sections(request: HelperRequest) -> list[tuple[str, list[tuple[str, str, str]]]]:
@@ -284,6 +330,7 @@ def sections(request: HelperRequest) -> list[tuple[str, list[tuple[str, str, str
     out = [
         ("A választott ötlet", [("", "Ötlet", _finding(idea)), *advice] if idea else []),
         ("A kiválasztott kártya", own),
+        ("Az átírandó mondat", plain([request.target] if request.target else [])),
         ("Fő gondolat", plain([base.main_idea] if base.main_idea else [])),
         (f"Bibliai szöveg · {base.bible_heading}" if verses else "Bibliai szöveg", verses),
         ("A program további megfigyelései a versekben", plain(request.findings)),
@@ -362,9 +409,9 @@ def response_schema(request: HelperRequest) -> dict[str, Any]:
     return {
         "type": "object",
         "properties": {
+            "hagyd_igy": {"type": "boolean"},
             "osszefugges": text,
             "forrasok": {"type": "array", "items": text},
-            "hagyd_igy": {"type": "boolean"},
             "valtozatok": {"type": "array", "items": variant},
             "kartya": optional,
             "kartya_kapcsolat": optional,
@@ -518,11 +565,13 @@ def validate(obj: Any, request: HelperRequest) -> tuple[list[str], dict[str, Any
 def _answer(obj: Mapping[str, Any], shown: Mapping[str, Any], request: HelperRequest) -> HelperAnswer:
     idea = request.chosen
     assert idea is not None  # ötlet nélkül nem indul kérés
-    verses = {v.id: v.label for v in request.base.verses}
+    # A válaszban megnevezett vers is forrás, akkor is, ha a modell nem sorolta fel.
+    texts = (shown["osszefugges"], *(v.text for v in shown["valtozatok"]), shown["kartya_kapcsolat"], shown["kep_hatara"])
+    named = set().union(*(named_verses(t, request.base) for t in texts))
     places = {p.id: p.place for p in request.base.pieces}
     return HelperAnswer(
         connection=shown["osszefugges"],
-        places=tuple(verses[s] for s in dict.fromkeys(obj["forrasok"])),
+        places=tuple(v.label for v in request.base.verses if v.id in obj["forrasok"] or v.number in named),
         method_title=idea.title,
         source=idea.source,
         keep=obj["hagyd_igy"],
@@ -567,6 +616,7 @@ __all__ = [
     "build_system_bundle",
     "call_kwargs",
     "exegesis_excerpt",
+    "replace_sentence",
     "response_schema",
     "sections",
     "sent_word_count",

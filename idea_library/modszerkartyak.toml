@@ -28,8 +28,8 @@ hatar = "Az igében kimondott érzelmet és a jelentést hordozó jelzőt tartsd
 cim = "Ami hallatszik"
 forras = "konyv"
 oldal = "178–179. és 202–205. o."
-szabaly = "Figyelj arra, mi szólal meg, ki hallja, és mi történik a hang után. A csend is hallható."
-hatar = "Azt a hangot, amelyet az ige nem említ, legfeljebb kérdésként vesd fel, tényként soha. A szereplők ki nem mondott gondolatából ne legyen párbeszéd."
+szabaly = "Figyelj arra, mi szólal meg, ki hallja, és mi történik a hang után."
+hatar = "Azt a hangot vagy csendet, amelyet az ige nem említ, legfeljebb kérdésként vesd fel, tényként soha. A szereplők ki nem mondott gondolatából ne legyen párbeszéd."
 
 [nezopont]
 cim = "Valaki más helyéről"
@@ -64,7 +64,7 @@ cim = "A kép határa"
 forras = "konyv"
 oldal = "206–209. o."
 szabaly = "Az ige saját képét bontsd ki, mielőtt újat keresnél. Döntsd el, melyik egy ponton világít meg valamit."
-hatar = "Ott engedd el a képet, ahol már mást mondana arról, ki cselekszik, ki felelős, vagy kié a kegyelem."
+hatar = "Ott engedd el a képet, ahol már mást mondana arról, ki cselekszik, ki felelős, vagy kié a kegyelem. Azt se magyarázd, hogyan működik a kép a természetben, ha az ige nem szól róla."
 
 [parhuzam]
 cim = "Mai párhuzam"

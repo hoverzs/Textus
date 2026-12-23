@@ -2,8 +2,9 @@
 
 Egy gomb: „Kidolgozás a saját anyagomból”. A gomb mellett megnézhető,
 pontosan mi megy át. Egy kattintás legfeljebb egy hívás. A válasz csak
-megjelenik; a szövegbe egyedül a „Beteszem” gombra kerül, a meglévő szöveg
-végére, visszavonhatóan.
+megjelenik; a szövegbe egyedül gombnyomásra kerül, visszavonhatóan: folytatásnál
+a meglévő szöveg végére, átfogalmazásnál az eredeti mondat helyére, ha az
+közben nem változott.
 
 Ugyanaz az üzemeltetői kapcsoló, hozzáférés és közös napi keret vonatkozik
 rá, mint a Mentorra. Kikapcsolt módban az ötletdoboz változatlan.
@@ -24,6 +25,7 @@ from cutting_table_helper import (
     HelperRequest,
     ask_helper,
     build_helper_request,
+    replace_sentence,
     sections,
     sent_word_count,
 )
@@ -34,7 +36,7 @@ from cutting_table_mentor_config import MENTOR_MODE_DEMO, MENTOR_MODE_LIVE, ment
 from cutting_table_mentor_context import bible_input_from_snapshot
 from cutting_table_mentor_live import LiveMentorCaller, record_usage
 from cutting_table_mentor_ui import mentor_enabled
-from cutting_table_views import run_operation
+from cutting_table_views import NOTICE_KEY, run_operation
 
 # Az élő hívás a külön engedélyezett próba után kapcsolható be. Addig élő
 # módú kiadásban sem jelenik meg a gomb, csak a helyi bemutatóban.
@@ -44,6 +46,9 @@ ASK_KEY = "ct_helper_ask"
 STATE_KEY = "ct_helper_answers"  # ct_ előtag: projektváltáskor törlődik
 ASK_LABEL = "Kidolgozás a saját anyagomból · MI"
 INSERTED = "A változat a szöveged végére került."
+REPLACED = "A változat az eredeti mondatod helyére került."
+NOT_REPLACED = "Az eredeti mondat már nem így áll a szövegedben, ezért nem cseréltem ki."
+ONLY_COPY = "Az eredeti mondat már nem így áll a szövegedben. Ez a változat kimásolható."
 NEVER_SENT = "Nem megy át: a saját jegyzeteid, a megjegyzéseid, a próbajegyzetek és a többi munkapéldány."
 
 HELPER_CSS = """
@@ -128,6 +133,12 @@ def _remember(uid: str, idea_id: str, **values: Any) -> None:
     st.session_state[STATE_KEY] = {**answers, uid: {**answers.get(uid, {}), idea_id: values}}
 
 
+def _swapped(entry: Any, ctx: IdeaContext) -> bool:
+    if not isinstance(entry, dict) or not entry.get("rewrites") or entry.get("answer") is None:
+        return False
+    return any(v.text in ctx.spoken for v in entry["answer"].variants)
+
+
 def _ask(request: HelperRequest, uid: str, idea_id: str, ctx: IdeaContext, generate_fn: Callable[..., Any] | None) -> None:
     config = mentor_config()
     if config.mode == MENTOR_MODE_LIVE:
@@ -147,14 +158,39 @@ def _ask(request: HelperRequest, uid: str, idea_id: str, ctx: IdeaContext, gener
         message=outcome.message,
         source=request.base.source_fingerprint,
         own=(ctx.thought, ctx.spoken),
+        rewrites=request.rewrites,
+        target=request.target,
     )
+
+
+def _latest(copy: Mapping[str, Any]) -> Mapping[str, Any]:
+    """A tárolt, legfrissebb szöveg, nem a kirajzoláskori másolat."""
+    stored = normalize_cutting_table(st.session_state.get(CUTTING_TABLE_KEY))["copies"]
+    return next((c for c in stored if c["id"] == copy["id"]), copy)
+
+
+def replacement(copy: Mapping[str, Any], uid: str, target: str, text: str) -> tuple[str, str] | None:
+    """(szövegrész azonosítója, új szövege), ha az eredeti mondat a kártyán
+    pontosan egyszer, változatlanul áll. Különben nincs mit cserélni."""
+    found = [(g["id"], replace_sentence(str(g.get("text") or ""), target, text)) for g in unit_segments(copy, uid)]
+    whole = "\n".join(str(g.get("text") or "") for g in unit_segments(copy, uid))
+    if replace_sentence(whole, target, text) is None:
+        return None  # nincs meg, vagy több részletben is szerepel
+    return next(((i, new) for i, new in found if new is not None), None)
+
+
+def replace_with_variant(copy: Mapping[str, Any], uid: str, target: str, text: str) -> None:
+    """A változat az eredeti mondat helyére kerül; közben átírt szöveghez nem nyúl."""
+    change = replacement(_latest(copy), uid, target, text)
+    if change is None:
+        st.session_state[NOTICE_KEY] = NOT_REPLACED
+        return
+    run_operation(update_segment, copy["id"], change[0], text=change[1], undo=REPLACED)
 
 
 def insert_variant(copy: Mapping[str, Any], uid: str, text: str) -> None:
     """A változat a kártya meglévő szövegének végére kerül; felülírni nem tud."""
-    # Mindig a tárolt, legfrissebb szöveghez fűzünk, nem a kirajzoláskori másolathoz.
-    stored = normalize_cutting_table(st.session_state.get(CUTTING_TABLE_KEY))["copies"]
-    copy = next((c for c in stored if c["id"] == copy["id"]), copy)
+    copy = _latest(copy)
     segments = unit_segments(copy, uid)
     before = str(segments[-1].get("text") or "") if segments else ""
     joined = f"{before.rstrip()}\n\n{text}" if before.strip() else text
@@ -164,7 +200,9 @@ def insert_variant(copy: Mapping[str, Any], uid: str, text: str) -> None:
         run_operation(update_unit_segment, copy["id"], uid, text=joined, undo=INSERTED)
 
 
-def _render_answer(copy: Mapping[str, Any], uid: str, ctx: IdeaContext, answer: HelperAnswer, older: bool) -> None:
+def _render_answer(
+    copy: Mapping[str, Any], uid: str, ctx: IdeaContext, answer: HelperAnswer, older: bool, rewrites: bool, target: str
+) -> None:
     if older:
         st.markdown(
             '<div class="ct-helper-note">A kártya szövege azóta változott. Ez a javaslat a korábbihoz készült.</div>',
@@ -177,6 +215,8 @@ def _render_answer(copy: Mapping[str, Any], uid: str, ctx: IdeaContext, answer: 
         f'<p class="ct-helper-link">{escape(answer.connection)}</p>',
         unsafe_allow_html=True,
     )
+    if rewrites and target and answer.variants:
+        st.markdown(f'<p class="ct-helper-more"><b>Az eredeti mondatod:</b> {escape(target)}</p>', unsafe_allow_html=True)
     slots = st.columns(len(answer.variants)) if answer.variants else []
     for number, (slot, variant) in enumerate(zip(slots, answer.variants), start=1):
         with slot, st.container(key=f"ct_helper_variant_{number}"):
@@ -187,6 +227,12 @@ def _render_answer(copy: Mapping[str, Any], uid: str, ctx: IdeaContext, answer: 
             )
             if variant.text in ctx.spoken:
                 st.markdown('<div class="ct-helper-note">Már a szövegedben van.</div>', unsafe_allow_html=True)
+            elif rewrites:
+                if replacement(_latest(copy), uid, target, variant.text) is None:
+                    st.markdown(f'<div class="ct-helper-note">{ONLY_COPY}</div>', unsafe_allow_html=True)
+                elif st.button("Erre cserélem", key=f"ct_helper_use_{number}", icon=":material/swap_horiz:"):
+                    replace_with_variant(copy, uid, target, variant.text)
+                    st.rerun()
             elif st.button("Beteszem a szövegem végére", key=f"ct_helper_use_{number}", icon=":material/add:"):
                 insert_variant(copy, uid, variant.text)
                 st.rerun()  # az egész lap: a kártya mezőjében is meg kell jelennie
@@ -228,7 +274,10 @@ def render_helper(
                     st.markdown(sent_html(request), unsafe_allow_html=True)
                     st.markdown(f'<div class="ct-helper-note">{escape(NEVER_SENT)}</div>', unsafe_allow_html=True)
         if request.base.block:
-            note = escape(request.base.block.message)  # a korábbi válasz ettől még látszik
+            # A korábbi válasz ettől még látszik. Ha épp a változata került a mondat
+            # helyére, akkor nem hiányzik semmi: ilyenkor nincs mire figyelmeztetni.
+            done = _swapped(_answers().get(uid, {}).get(idea.id), ctx)
+            note = "" if done else escape(request.base.block.message)
         elif demo:
             note = '<span class="ct-helper-demo">Bemutató</span>Előre megírt mintaválasz, semmi nem megy ki a gépedről.'
         else:
@@ -236,7 +285,8 @@ def render_helper(
                 f"Gombnyomásra ez az anyag (kb. {sent_word_count(request)} szó) átmegy a Google Gemini szolgáltatásnak."
                 + (" Saját kulcsnál a kulcsodhoz tartozó feltételek szerint." if uses_own_key(st.session_state) else "")
             )
-        st.markdown(f'<div class="ct-helper-note">{note}</div>', unsafe_allow_html=True)
+        if note:
+            st.markdown(f'<div class="ct-helper-note">{note}</div>', unsafe_allow_html=True)
         if asked:
             _ask(request, uid, idea.id, ctx, generate_fn)
         entry = _answers().get(uid, {}).get(idea.id)
@@ -249,10 +299,14 @@ def render_helper(
         thought, spoken = entry["own"]
         added = spoken
         for variant in answer.variants:
-            if variant.text in ctx.spoken and variant.text not in added:
+            if variant.text not in ctx.spoken or variant.text in added:
+                continue
+            if entry["rewrites"]:
+                added = replace_sentence(added, entry["target"], variant.text) or added
+            else:
                 added = f"{added.rstrip()}\n\n{variant.text}" if added.strip() else variant.text
         same = ctx.thought == thought and sorted(ctx.spoken.split()) == sorted(added.split())
-        _render_answer(copy, uid, ctx, answer, older=not same)
+        _render_answer(copy, uid, ctx, answer, not same, entry["rewrites"], entry["target"])
         return asked
 
 
@@ -262,10 +316,12 @@ __all__ = [
     "HELPER_LIVE_READY",
     "INSERTED",
     "NEVER_SENT",
+    "REPLACED",
     "STATE_KEY",
     "current_request",
     "helper_enabled",
     "insert_variant",
     "render_helper",
+    "replace_with_variant",
     "sent_html",
 ]

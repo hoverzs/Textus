@@ -66,7 +66,9 @@ Az ötletdoboz alján egy gomb: „Kidolgozás a saját anyagomból · MI”. Go
 - **Mit kap:** a választott ötletet és tanácsát (a vázlat illusztrációs irányának szövegét nem), a kiválasztott kártya két mezőjét, a fő gondolatot, a verseket, a program megfigyeléseit, a többi kártya gondolatát, a jóváhagyott felismeréseket, az elfogadott képeket és az exegézis kapcsolódó bekezdéseit (legfeljebb 2500 karakter). A „Mit kap meg az MI?” ugyanabból a listából rajzol, mint a prompt (`sections`). Saját jegyzet, megjegyzés és próbajegyzet soha nem kerül bele.
 - **Módszertani alap:** ugyanazok a módszerkártyák, mint a helyi ötleteké. A könyv szövege nem megy ki.
 - **Ellenőrzés:** válaszforma, átadott versek, idézetek betűre, át nem adott igehely, mondat- és szókeret, kitalált személyes emlék, a módszerhez nem illő jelleg, két túl hasonló változat. Forrásvers csak bibliai állításhoz kötelező; nyelvi segítségnél és a „Hagyd így” válasznál üres is lehet. „Az idézeteket a program ellenőrizte” csak akkor jelenik meg, ha volt az igével egyeztetett idézet. Hibás válasz nem jelenik meg, új kérés magától nem indul. A teológiai pontosságot a program nem tudja megítélni.
-- **Beteszem:** a változat a tárolt szöveg végére kerül, visszavonható. Felülírni nem tud.
+- **Beteszem a szövegem végére:** folytatásnál és üres mezőnél a változat a tárolt szöveg végére kerül, visszavonható. Felülírni nem tud.
+- **Erre cserélem:** a `jelzo`, `szunet` és `vetites` a lelkész egy meglévő mondatát írja át. A program választja ki a mondatot, és csak gombnyomásra cseréli, ha az a tárolt szövegben betűre így, pontosan egyszer áll. Különben a változat csak kimásolható. Visszavonható.
+- **Források:** a segéd azonosítója maga a versszám (`v33` = 33. vers), a Mentoré változatlanul sorszám. A válaszban megnevezett, átadott verset a program akkor is kiírja, ha a modell nem sorolta fel. Hibás azonosítót nem javít.
 - **Kapcsoló, hozzáférés, keret:** a Mentoré, a napi keret közös (`mentor_usage`).
 
 ## Szerkesztőfelület

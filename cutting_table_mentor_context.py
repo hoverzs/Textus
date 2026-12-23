@@ -676,8 +676,12 @@ def _with_bible(request: MentorRequest, bible: BibleInput, candidates: tuple[str
 
 
 def with_bible_and_stamp(request: MentorRequest, bible: BibleInput, candidates: tuple[str, ...]) -> MentorRequest:
-    """Versek és lenyomatok egy máshol összeállított kéréshez (MI-segéd)."""
-    return _finish(_with_bible(request, bible, candidates))
+    """Versek és lenyomatok egy máshol összeállított kéréshez (MI-segéd).
+
+    Itt az azonosító maga a versszám („v33” a 33. vers): egy kérésben egy
+    fejezet állhat, így egyértelmű, és nem téveszthető össze a sorszámmal."""
+    request = _with_bible(request, bible, candidates)
+    return _finish(replace(request, verses=tuple(replace(v, id=f"v{v.number}") for v in request.verses)))
 
 
 def _finish(request: MentorRequest) -> MentorRequest:

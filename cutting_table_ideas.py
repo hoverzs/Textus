@@ -130,6 +130,7 @@ class Idea:
     detail: str = ""  # kapcsolatnál a másik szó szerinti részlet
     related: bool = False  # a kártyára írt szöveghez kapcsolódik
     own: bool = False  # a lelkész szövegére épül: annak változásával érvényét vesztheti
+    word: str = ""  # a szó, amelyre a módszer mutat
 
 
 @dataclass(frozen=True)
@@ -561,8 +562,9 @@ class _Reader:
                 verse_words = _tokens(self.ctx.verses[word.verse].text)
                 compared = "mint" in verse_words[max(0, word.index - 3) : word.index]
                 harsh = method == "erintes" and _HARSH_RE.search(self.ctx.verses[word.verse].text)
+                # A szél mozgat is, nem csak hallatszik: a kimondott hang előbbre való.
                 if not harsh:
-                    self._word_hit(method, word, -12.0 if compared else 0.0)
+                    self._word_hit(method, word, -12.0 if compared or word.lemma == "szél" else 0.0)
             still = word.category == "mozdulat" or word.lemma in ("megérintés", "ölelés", "csók", "kenet")
             if still and self.narrative and self._past(word):
                 if ("kimerevites", word.lemma) not in seen:
@@ -571,6 +573,10 @@ class _Reader:
 
     def viewpoint(self) -> None:
         people = [w for w in self.words if w.category in _PEOPLE and not self._only_mentioned(w)]
+        if self.ctx.book.upper() == "JHN" and any(w.lemma == "anya" for w in people):
+            # János nem nevezi meg Jézus anyját: a Jn 19,25 két Máriája más asszony,
+            # az „Asszony” megszólítás pedig őt magát jelöli.
+            people = [w for w in people if w.lemma not in ("Mária", "asszony")]
         if any(w.category == "nev" for w in people):
             # „Mária”, „anya” és „asszony” lehet ugyanaz az ember: ahol név is
             # van, a neveknél és a jól elkülönülő szerepeknél maradunk.
@@ -1045,6 +1051,7 @@ def _build(hit: _Hit, example: Mapping[str, Any] | None) -> Idea:
         card=method["kartya"],
         detail=" / ".join(t for t in (hit.first, hit.second) if t and t != hit.anchor and hit.method in _WITH_DETAIL),
         own=hit.kind not in ("Az igéből", "") or hit.method == "fogalom",
+        word=hit.word,
     )
 
 
