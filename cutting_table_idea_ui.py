@@ -9,7 +9,9 @@ sem ír: a lapozás állása csak munkamenet-kulcs (`_ct_*`). Az MI-segéd
 from __future__ import annotations
 
 import re
+import zlib
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import asdict
 from html import escape
 from typing import Any
 
@@ -95,10 +97,18 @@ def build_idea_context(copy: Mapping[str, Any]) -> IdeaContext:
 def _state() -> dict[str, Any]:
     state = st.session_state.get(IDEA_STATE_KEY)
     if not isinstance(state, dict):
-        # trail: kártyánként a mutatott ötletek sora; at: hol tart benne.
-        state = {"trail": {}, "at": {}, "seen": []}
+        # trail: kártyánként a mutatott ötletek sora; at: hol tart benne;
+        # starter: kártyák, amelyeken még a magától adott kezdőötlet látszik;
+        # shown: a már mutatott ötletek tartalma, az adott igeszakaszhoz.
+        state = {"trail": {}, "at": {}, "seen": [], "starter": [], "shown": {}, "passage": 0}
         st.session_state[IDEA_STATE_KEY] = state
     return state
+
+
+def settle(uid: str) -> None:
+    """Innentől a látható ötlet választott: magától már nem cserélődik."""
+    state = _state()
+    state["starter"] = [u for u in state["starter"] if u != uid]
 
 
 def _show(uid: str, idea_id: str) -> None:
@@ -122,28 +132,60 @@ def _step(uid: str, ids: Collection[str], direction: int) -> int | None:
     return None
 
 
-def current_idea(uid: str, ideas: tuple[Idea, ...]) -> Idea:
-    """A kártyához legutóbb mutatott ötlet marad, amíg érvényes: írás közben
-    nem cserélődik ki. Másik kártyán lehetőleg még nem látott ötlet jön."""
+def available_ideas(ctx: IdeaContext, ideas: tuple[Idea, ...]) -> dict[str, Idea]:
+    """A mostani ötletek és a már látottak: szerkesztés közben a látható ötlet
+    akkor sem tűnik el, ha a sorból kiesik."""
     state = _state()
+    passage = zlib.crc32("\n".join((ctx.reference, *(v.text for v in ctx.verses))).encode("utf-8"))
+    if state["passage"] != passage:
+        state["passage"], state["shown"] = passage, {}
+    kept = {key: Idea(**values) for key, values in state["shown"].items()}
+    return {**kept, **{i.id: i for i in ideas}}
+
+
+def outdated(idea: Idea, ideas: tuple[Idea, ...]) -> bool:
+    """A lelkész korábbi mondatára épül, és az a mondat azóta megváltozott."""
+    return idea.own and all(i.id != idea.id for i in ideas)
+
+
+def current_idea(uid: str, ideas: tuple[Idea, ...], ctx: IdeaContext) -> Idea:
+    """A legutóbb mutatott ötlet marad, írás közben nem cserélődik ki.
+
+    Egyetlen kivétel: ha a kártyán még a magától adott kezdőötlet áll, az első
+    beírt gondolatra vagy szövegre egyszer a leginkább kapcsolódóra vált."""
+    state = _state()
+    available = available_ideas(ctx, ideas)
     trail = state["trail"].get(uid, [])
-    here = trail[state["at"][uid]] if trail else None
-    shown = next((i for i in ideas if i.id == here), None)
+    shown = available.get(trail[state["at"][uid]]) if trail else None
+    written = bool(ctx.thought.strip() or ctx.spoken.strip())
+    related = next((i for i in ideas if i.related), None) if written else None
     if shown is None:
-        shown = next((i for i in ideas if i.id not in state["seen"]), ideas[0])
+        fresh = [i for i in ideas if i.id not in state["seen"]]
+        shown = next((i for i in fresh if i.related), None) or related or (fresh[0] if fresh else ideas[0])
         _show(uid, shown.id)
+        settle(uid)
+        if not written:
+            state["starter"].append(uid)
+    elif related and uid in state["starter"]:
+        if related.id != shown.id:
+            shown = related
+            _show(uid, shown.id)
+        settle(uid)
+    state["shown"][shown.id] = asdict(shown)
     return shown
 
 
 def _previous_idea(uid: str, ids: tuple[str, ...]) -> None:
+    settle(uid)
     position = _step(uid, ids, -1)
     if position is not None:
         _state()["at"][uid] = position
 
 
-def _next_idea(uid: str, ids: tuple[str, ...]) -> None:
+def _next_idea(uid: str, ids: tuple[str, ...], steps: tuple[str, ...]) -> None:
+    settle(uid)
     # Visszalépés után előbb oda jut vissza, ahonnan elindult.
-    position = _step(uid, ids, +1)
+    position = _step(uid, steps, +1)
     if position is not None:
         _state()["at"][uid] = position
         return
@@ -183,7 +225,7 @@ def render_idea_box(copy: Mapping[str, Any], generate_fn: Callable[..., Any] | N
     ctx = build_idea_context(copy)
     ideas = suggest(ctx)
     uid = selected_unit_id(copy)
-    idea = current_idea(uid, ideas)
+    idea = current_idea(uid, ideas, ctx)
     with st.container(key="ct_idea_box"):
         with st.container(horizontal=True, vertical_alignment="center", key="ct_idea_head"):
             st.markdown(
@@ -194,23 +236,31 @@ def render_idea_box(copy: Mapping[str, Any], generate_fn: Callable[..., Any] | N
             )
             if len(ideas) > 1:
                 ids = tuple(i.id for i in ideas)
+                steps = tuple(key for key, i in available_ideas(ctx, ideas).items() if not outdated(i, ideas))
                 with st.container(horizontal=True, gap="small", key="ct_idea_nav", width="content"):
                     st.button(
                         "Előző",
                         key=IDEA_BACK_KEY,
                         icon=":material/arrow_back:",
                         type="tertiary",
-                        disabled=_step(uid, ids, -1) is None,
+                        disabled=_step(uid, steps, -1) is None,
                         on_click=_previous_idea,
-                        args=(uid, ids),
+                        args=(uid, steps),
                     )
                     st.button(
-                        "Másik ötlet", key=IDEA_NEXT_KEY, icon=":material/refresh:", on_click=_next_idea, args=(uid, ids)
+                        "Másik ötlet",
+                        key=IDEA_NEXT_KEY,
+                        icon=":material/refresh:",
+                        on_click=_next_idea,
+                        args=(uid, ids, steps),
                     )
         st.markdown(idea_html(idea), unsafe_allow_html=True)
+        if outdated(idea, ideas):
+            st.caption("Ez az ötlet a korábbi mondatodhoz készült. A „Másik ötlet” már a mostanihoz igazodik.")
         if not ctx.verses:
             st.caption("Ha betöltöd az igeszakasz szövegét, az ötletek ahhoz igazodnak.")
-        render_helper(copy, uid, ctx, ideas, idea, generate_fn)
+        if render_helper(copy, uid, ctx, ideas, idea, generate_fn):
+            settle(uid)  # amihez kidolgozást kért, az a választott ötlet
 
 
 __all__ = [

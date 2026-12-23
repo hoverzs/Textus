@@ -51,17 +51,19 @@ A fül legtetején áll (a Halláspróbában nem), és kártya vagy vázlat nél
 - **Kapcsolatok az első helyen:** elmaradó vagy megváltozó folytatás, visszatérő mondat, mozdulatsor, egy tárgy útja, ellentétpár, kérdéssor, kimondott szó és hatása, hiány, Istenhez fordulás (csak zsoltárban és siralmakban). Ez megfigyelés, nem magyarázat: az okát nem állítja. A lelkész gondolatához is keres láthatót az igében (`[latszik]` a szólistában).
 - **Hogyan talál szavakat:** a szólista ragozott alakokat ismer fel (`kenyer*` kezdet, `bor` pontos alak, `-xyz*` kivétel), a többi módszer a mondat szerkezetére épül (kérdés, „De…”, „nem…, hanem…”, „mint a…”, felszólítás). Az igét nem értelmezi.
 - **Teológiai korlátok:** Isten és Jézus sosem választható nézőpont; a tiltásból nem lesz felszólítás; elbeszélésben a szereplőnek szóló parancs nem lesz a hallgató feladata; erőszakos mozdulat mellé nem kerül gondoskodó érintés.
-- **Sorrend:** előbb a kidolgozott, igehelyhez kötött ötletek (csak ha a jelszavaik a betöltött versekben vannak), aztán módszerenként egy, majd még egy találat. Azonos bemenetre azonos a sor. A kiválasztott kártya szavai és versei előrébb hoznak egy találatot. Írás közben a látható ötlet nem cserélődik ki.
+- **Sorrend:** előbb a kidolgozott, igehelyhez kötött ötletek (csak ha a jelszavaik a betöltött versekben vannak), aztán módszerenként egy, majd még egy találat. Azonos bemenetre azonos a sor. A kiválasztott kártya szavai és versei előrébb hoznak egy találatot. A kártyára először beírt gondolat vagy szöveg egyszer a leginkább kapcsolódó ötletre váltja a magától adott kezdőötletet (`starter`); ha a lelkész már lapozott vagy kidolgozást kért, nem. Későbbi szerkesztéskor a látható ötlet nem cserélődik ki, akkor sem, ha az a mondat változik, amelyre épül: ezt felirat jelzi.
 - **Bővítés:** új példa a `peldak.toml`-ba, új szó a `szolista.toml`-ba kerül; kódot csak új módszerhez kell írni.
 
 ## MI-segéd
 
+**A látható ötletet dolgozza ki, annak a módszerével.** Módszert az MI nem választ, a válaszában nincs is ilyen mező: a kérésben egyetlen módszerkártya megy át, a módszer nevét és forrását a program írja ki az ötletről. A változat jellege is a módszerhez kötött (`HelperRequest.kinds`): mai jelenet csak a párhuzamnál vagy a lelkész saját képénél adható. A válasz az ötletéhez tartozik, lapozáskor eltűnik vele, visszalépéskor új kérés nélkül újra látszik.
+
 Az ötletdoboz alján egy gomb: „Kidolgozás a saját anyagomból · MI”. Gondolat nélkül is működik, ilyenkor az igéből és a fő gondolatból indul.
 
 - **Mit ad:** egy összefüggést az ige és a gondolat között, legfeljebb két kimondható változatot a jellegük megnevezésével, ha van, a kapcsolatot egy másik kártyával és a kép határát. Azt is mondhatja: „Hagyd így”.
-- **Mit kap:** a kiválasztott kártya két mezőjét, a fő gondolatot, a verseket, a program megfigyeléseit, a többi kártya gondolatát, a jóváhagyott felismeréseket, az elfogadott képeket és az exegézis kapcsolódó bekezdéseit (legfeljebb 2500 karakter). A „Mit kap meg az MI?” ugyanabból a listából rajzol, mint a prompt (`sections`). Saját jegyzet, megjegyzés és próbajegyzet soha nem kerül bele.
-- **Módszertani alap:** ugyanazok a módszerkártyák. A könyv szövege nem megy ki, a forrást és az oldalszámot a program írja ki a választott kártyáról.
-- **Ellenőrzés:** válaszforma, átadott versek, idézetek betűre, át nem adott igehely, mondat- és szókeret, kitalált személyes emlék, két túl hasonló változat. Hibás válasz nem jelenik meg, új kérés magától nem indul. A teológiai pontosságot a program nem tudja megítélni.
+- **Mit kap:** a választott ötletet és tanácsát (a vázlat illusztrációs irányának szövegét nem), a kiválasztott kártya két mezőjét, a fő gondolatot, a verseket, a program megfigyeléseit, a többi kártya gondolatát, a jóváhagyott felismeréseket, az elfogadott képeket és az exegézis kapcsolódó bekezdéseit (legfeljebb 2500 karakter). A „Mit kap meg az MI?” ugyanabból a listából rajzol, mint a prompt (`sections`). Saját jegyzet, megjegyzés és próbajegyzet soha nem kerül bele.
+- **Módszertani alap:** ugyanazok a módszerkártyák, mint a helyi ötleteké. A könyv szövege nem megy ki.
+- **Ellenőrzés:** válaszforma, átadott versek, idézetek betűre, át nem adott igehely, mondat- és szókeret, kitalált személyes emlék, a módszerhez nem illő jelleg, két túl hasonló változat. Hibás válasz nem jelenik meg, új kérés magától nem indul. A teológiai pontosságot a program nem tudja megítélni.
 - **Beteszem:** a változat a tárolt szöveg végére kerül, visszavonható. Felülírni nem tud.
 - **Kapcsoló, hozzáférés, keret:** a Mentoré, a napi keret közös (`mentor_usage`).
 

@@ -25,7 +25,7 @@ import unicodedata
 import zlib
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -128,6 +128,8 @@ class Idea:
     quoted: bool = True  # a kapaszkodó szó szerinti részlet (idézőjelbe kerül)
     card: str = ""  # a módszerkártya azonosítója
     detail: str = ""  # kapcsolatnál a másik szó szerinti részlet
+    related: bool = False  # a kártyára írt szöveghez kapcsolódik
+    own: bool = False  # a lelkész szövegére épül: annak változásával érvényét vesztheti
 
 
 @dataclass(frozen=True)
@@ -927,6 +929,28 @@ def _choose(ranked: list[_Hit]) -> list[_Hit]:
     return chosen[:MAX_IDEAS]
 
 
+_COMMON_STEMS = frozenset("isten jézus krisz ember minde akkor amiko azért ezért hogya lehet nekün nekem ahogy olyan ilyen".split())
+
+
+def _content_stems(text: str) -> set[str]:
+    words = (t.casefold() for t in _tokens(text))
+    return {w[:5] for w in words if len(w) >= 5 and not w.startswith("szeretné")} - _COMMON_STEMS
+
+
+def _relate(hits: list[_Hit], reader: _Reader) -> set[int]:
+    """Mely találatok kapcsolódnak ahhoz, amit a lelkész a kártyára írt:
+    ugyanaz a dolog, mozdulat vagy fogalom, vagy közös tartalmi szó."""
+    written = _content_stems(f"{reader.ctx.thought} {reader.ctx.spoken}")
+    out = set()
+    for hit in hits:
+        if hit.kind in ("A gondolatodból", "A szövegedből") or hit.method == "fogalom" or any(reader.card.get(t) for t in hit.tags):
+            out.add(id(hit))
+        elif written & _content_stems(f"{hit.anchor} {hit.first} {hit.second}"):
+            hit.score += 10
+            out.add(id(hit))
+    return out
+
+
 def suggest(ctx: IdeaContext) -> tuple[Idea, ...]:
     """Az ötletek a megjelenítés sorrendjében. Azonos bemenetre azonos sor;
     egymás után mindig más módszer következik, amíg van miből választani."""
@@ -935,6 +959,8 @@ def suggest(ctx: IdeaContext) -> tuple[Idea, ...]:
     reference = re.sub(r"[\s.]", "", ctx.reference).replace("–", "-").replace("—", "-")  # „22,1–14” = „22, 1-14”
     seed = zlib.crc32((reference + ctx.thought).encode("utf-8"))
     hits = reader.read()
+    related = _relate(hits, reader)
+    ideas = [replace(i, related=any(reader.card.get(t) for t in lemmas(f"{i.advice} {i.example}"))) for i in ideas]
     for hit in hits:
         # Közel azonos pontszámnál igeszakaszonként más módszer kerüljön előre.
         hit.score += (zlib.crc32(hit.method.encode("utf-8")) ^ seed) % 7
@@ -942,8 +968,9 @@ def suggest(ctx: IdeaContext) -> tuple[Idea, ...]:
     themes = [name for name, _n in (reader.themes + reader.card + reader.card + reader.own).most_common(6)]
     used = {idea.example for idea in ideas}
     for hit in chosen:
-        ideas.append(_build(hit, _pick_example(hit, themes, used, seed)))
-        used.add(ideas[-1].example)
+        idea = _build(hit, _pick_example(hit, themes, used, seed))
+        ideas.append(replace(idea, related=id(hit) in related))
+        used.add(idea.example)
     for method in GENERAL_METHODS[: max(0, len(GENERAL_METHODS) - len(ideas))]:
         hit = _Hit(method, 0, kind="", tags=_ANY, key="általános")
         ideas.append(_build(hit, _pick_example(hit, themes, used, seed)))
@@ -993,6 +1020,7 @@ def _build(hit: _Hit, example: Mapping[str, Any] | None) -> Idea:
         quoted=hit.method not in _DESCRIBED,
         card=method["kartya"],
         detail=" / ".join(t for t in (hit.first, hit.second) if t and t != hit.anchor and hit.method in _WITH_DETAIL),
+        own=hit.kind not in ("Az igéből", "") or hit.method == "fogalom",
     )
 
 

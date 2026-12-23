@@ -5,9 +5,10 @@ egyetlen kérést állít össze, és egyetlen hívással személyre szabott
 összefüggést kér, legfeljebb két kimondható változattal. Streamlitet nem
 használ, szöveget nem naplóz.
 
-- Módszertani alap: ugyanazok a módszerkártyák, amelyekre a helyi ötletek
-  épülnek. A könyv szövege nincs bennük és nem kerül a kérésbe; a forrást és
-  az oldalszámot a program írja ki a választott kártyáról.
+- Azt az ötletet dolgozza ki, amelyet a lelkész a képernyőn lát, annak a
+  módszerkártyájával. Módszert az MI nem választ, ezért a válasz alatt álló
+  módszer nem térhet el az ötlettől. A könyv szövege nem kerül a kérésbe; a
+  forrást és az oldalszámot a program írja ki.
 - Az előnézet és a prompt ugyanabból a listából készül (``sections``).
 - A hívás, a bibliai szöveg kiválasztása és az idézetek ellenőrzése a
   mentoré; hibás válasz nem jelenik meg, és nem indul új kérés.
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
-from cutting_table_ideas import BOOK_SOURCE, LIBRARY_DIR, OWN_SOURCE, Idea, method_cards
+from cutting_table_ideas import LIBRARY_DIR, Idea, method_cards
 from cutting_table_mentor_context import (
     BibleInput,
     MentorBlock,
@@ -52,14 +53,15 @@ from cutting_table_mentor_quotes import TEXT_PROBLEMS, review_text, tokens
 from prompt_safety import wrap_untrusted_content
 
 HELPER_TAB_LABEL = "Vágóasztal MI-segéd"
-HELPER_VERSION = "1"
+HELPER_VERSION = "2"
 
-MAX_FINDINGS = 6
+MAX_FINDINGS = 5  # a választott ötleten felül
 MAX_OTHER_CARDS = 12
 MAX_OTHER_CHARS = 300
 MAX_EXEGESIS_CHARS = 2500
 MAX_VARIANTS = 2
 MAX_VARIANT_SENTENCES = 3
+MAX_SERIES_SENTENCES = 6  # ahol a módszer maga kér rövid mondatokat egymás után
 MAX_VARIANT_WORDS = 70
 MAX_LINK_WORDS = 90  # összefüggés
 MAX_NOTE_WORDS = 40  # kártyák kapcsolata, a kép határa
@@ -73,10 +75,17 @@ VARIANT_KINDS: dict[str, str] = {
     "kep_nelkul": "Kép nélkül",
 }
 
+_SERIES_METHODS = frozenset({"lanc", "kerdessor", "felsorolas"})
+_FROM_SCRIPTURE = ("ige_szavaival", "ige_kepe", "nezopont", "kep_nelkul")
+_CARD_KINDS: dict[str, tuple[str, ...]] = {
+    "nezopont": ("nezopont", "kep_nelkul"),
+    "parhuzam": ("elkepzelt", "kep_nelkul"),
+    "kozvetlen": ("ige_szavaival", "kep_nelkul"),
+}
+
 _FIELDS = (
     "osszefugges",
     "forrasok",
-    "modszer",
     "hagyd_igy",
     "valtozatok",
     "kartya",
@@ -111,6 +120,7 @@ class HelperRequest:
     """``base``: a szövegek, versek és lenyomatok a mentor formájában."""
 
     base: MentorRequest
+    chosen: Idea | None = None  # a képernyőn látható ötlet
     findings: tuple[str, ...] = ()
     insights: tuple[str, ...] = ()
     images: tuple[str, ...] = ()
@@ -119,7 +129,22 @@ class HelperRequest:
 
     @property
     def ok(self) -> bool:
-        return self.base.ok
+        return self.base.ok and self.chosen is not None
+
+    @property
+    def kinds(self) -> tuple[str, ...]:
+        """A választott módszerhez illő változatok. Mai jelenet csak a
+        párhuzamnál, vagy ha a lelkész saját képéből indul."""
+        idea = self.chosen
+        if idea is None:
+            return _FROM_SCRIPTURE
+        own_image = idea.anchor_kind not in ("", "Az igéből", _OUTLINE_KIND)
+        return _CARD_KINDS.get(idea.card) or (_FROM_SCRIPTURE + (("elkepzelt",) if own_image else ()))
+
+    @property
+    def max_sentences(self) -> int:
+        series = self.chosen is not None and self.chosen.method in _SERIES_METHODS
+        return MAX_SERIES_SENTENCES if series else MAX_VARIANT_SENTENCES
 
 
 def _stems(text: str) -> set[str]:
@@ -153,11 +178,18 @@ def exegesis_excerpt(exegesis: str, focus: str, verse_numbers: Sequence[int] = (
     return tuple(p for _i, p in sorted(chosen))
 
 
+_OUTLINE_KIND = "A vázlatodból"  # a vázlat szövege nem megy át, csak a módszer
+
+
 def _finding(idea: Idea) -> str:
     place = f" ({idea.place})" if idea.place else ""
+    if idea.anchor_kind == _OUTLINE_KIND:
+        return f"{idea.title} (a vázlat szövege nem megy át)"
+    if not idea.anchor:
+        return f"{idea.title}{place}"
     anchor = f"„{idea.anchor}”" if idea.quoted else idea.anchor
     detail = f" / „{idea.detail}”" if idea.detail else ""
-    return f"{idea.title}{place}: {anchor}{detail} [{idea.card}]"
+    return f"{idea.title}{place}: {anchor}{detail}"
 
 
 def _clip(text: str, limit: int) -> str:
@@ -198,13 +230,13 @@ def build_helper_request(
     others = [(n, t) for n, t in other_thoughts if t.strip()][:MAX_OTHER_CARDS]
     other_ids = frozenset(add(f"{n}. kártya gondolata", _clip(t, MAX_OTHER_CHARS)) for n, t in others)
 
-    first = [shown] if shown else []
-    observed = [i for i in (*first, *(i for i in ideas if i != shown)) if i.anchor and i.anchor_kind == "Az igéből"]
+    observed = [i for i in ideas if i.anchor and i.anchor_kind == "Az igéből" and (shown is None or i.id != shown.id)]
+    chosen = (_finding(shown), shown.advice) if shown else ()
     findings = tuple(_finding(i) for i in observed[:MAX_FINDINGS])
     notes = tuple(t.strip() for t in insights if t.strip())
     pictures = tuple(t.strip() for t in images if t.strip())
-    focus = " ".join((thought, spoken, main_idea, *findings[:2]))
-    numbers = [int(n) for n in re.findall(r"(\d+)\.", " ".join(i.place for i in observed[:2]))]
+    focus = " ".join((thought, spoken, main_idea, *chosen[:1], *findings[:1]))
+    numbers = [int(n) for n in re.findall(r"(\d+)\.", " ".join(i.place for i in ((shown,) if shown else ()) + tuple(observed[:1])))]
     excerpt = exegesis_excerpt(exegesis, focus, numbers)
 
     base = with_bible_and_stamp(
@@ -218,14 +250,14 @@ def build_helper_request(
             subject_id=f"segito:{unit_id}",
             pieces=tuple(pieces),
             main_idea=main_idea.strip(),
-            notes=(*findings, *notes, *pictures, *excerpt),
+            notes=(*chosen, *findings, *notes, *pictures, *excerpt),
         ),
         bible,
         (passage,),
     )
-    if not own and not base.verses:
+    if shown is None or not own and not base.verses:
         base = MentorRequest(**{**base.__dict__, "block": MentorBlock("nothing", NOTHING_TO_SEND)})
-    return HelperRequest(base, findings, notes, pictures, excerpt, other_ids)
+    return HelperRequest(base, shown, findings, notes, pictures, excerpt, other_ids)
 
 
 def sections(request: HelperRequest) -> list[tuple[str, list[tuple[str, str, str]]]]:
@@ -239,11 +271,13 @@ def sections(request: HelperRequest) -> list[tuple[str, list[tuple[str, str, str
         return [("", "", line) for line in lines]
 
     verses = [(v.id, v.label, v.text) for v in base.verses]
+    idea = request.chosen
     out = [
+        ("A választott ötlet", [("", "Ötlet", _finding(idea)), ("", "Tanács", idea.advice)] if idea else []),
         ("A kiválasztott kártya", own),
         ("Fő gondolat", plain([base.main_idea] if base.main_idea else [])),
         (f"Bibliai szöveg · {base.bible_heading}" if verses else "Bibliai szöveg", verses),
-        ("A program megfigyelései a versekben", plain(request.findings)),
+        ("A program további megfigyelései a versekben", plain(request.findings)),
         ("A többi kártya gondolata", others),
         ("Jóváhagyott felismeréseid", plain(request.insights)),
         ("Elfogadott képeid", plain(request.images)),
@@ -266,31 +300,38 @@ def _instruction() -> str:
     return (LIBRARY_DIR / "segito.md").read_text(encoding="utf-8").strip()
 
 
-@lru_cache(maxsize=1)
-def _cards_text() -> str:
-    return "MÓDSZERKÁRTYÁK\n" + "\n".join(
-        f"- {name} ({card['cim']}): {card['szabaly']} Határ: {card['hatar']}" for name, card in method_cards().items()
-    )
+def _method_text(idea: Idea) -> str:
+    card = method_cards()[idea.card]
+    return f"A VÁLASZTOTT MÓDSZER\n{card['cim']}\n- Szabály: {card['szabaly']}\n- Határ: {card['hatar']}"
 
 
 def build_system_bundle(request: HelperRequest) -> str:
     base = request.base
+    if request.chosen is None:
+        raise ValueError("Ötlet nélkül nincs kérés.")
     others = ", ".join(sorted(request.other_ids, key=lambda i: int(i[1:]))) or "nincs"
     verses = ", ".join(v.id for v in base.verses) or "nincs"
     lines = [
         f'- A "forrasok" csak ezekből választhat: {verses}.',
         f'- A "kartya" csak ezekből választhat, vagy null: {others}.',
-        f"- Az összefüggés legfeljebb {MAX_LINK_WORDS} szó, egy változat legfeljebb {MAX_VARIANT_SENTENCES} mondat "
+        f'- A "jelleg" ehhez a módszerhez csak ez lehet: {", ".join(request.kinds)}.',
+        f"- Az összefüggés legfeljebb {MAX_LINK_WORDS} szó, egy változat legfeljebb {request.max_sentences} rövid mondat "
         f"és {MAX_VARIANT_WORDS} szó, a többi megjegyzés egyenként legfeljebb {MAX_NOTE_WORDS} szó.",
     ]
     if not base.verses:
         lines.append("- Bibliai szöveg nem került át: a \"forrasok\" üres, és az igéről ne állíts semmit.")
-    return "\n\n".join([_instruction(), _cards_text(), "A KÉRÉS KERETEI\n" + "\n".join(lines)])
+    return "\n\n".join([_instruction(), _method_text(request.chosen), "A KÉRÉS KERETEI\n" + "\n".join(lines)])
+
+
+def _prompt_row(ident: str, label: str, text: str) -> str:
+    if ident:
+        return f"{ident} = {label}: {text}"
+    return f"- {label}: {text}" if label else f"- {text}"
 
 
 def build_prompt(request: HelperRequest) -> str:
     blocks = [
-        "\n".join([title.upper(), *(f"{ident} = {label}: {text}" if ident else f"- {text}" for ident, label, text in rows)])
+        "\n".join([title.upper(), *(_prompt_row(*row) for row in rows)])
         for title, rows in sections(request)
     ]
     return wrap_untrusted_content(
@@ -300,12 +341,12 @@ def build_prompt(request: HelperRequest) -> str:
     )
 
 
-def response_schema() -> dict[str, Any]:
+def response_schema(request: HelperRequest) -> dict[str, Any]:
     text = {"type": "string"}
     optional = {"type": "string", "nullable": True}
     variant = {
         "type": "object",
-        "properties": {"jelleg": {"type": "string", "enum": list(VARIANT_KINDS)}, "szoveg": text},
+        "properties": {"jelleg": {"type": "string", "enum": list(request.kinds)}, "szoveg": text},
         "required": ["jelleg", "szoveg"],
         "propertyOrdering": ["jelleg", "szoveg"],
     }
@@ -314,7 +355,6 @@ def response_schema() -> dict[str, Any]:
         "properties": {
             "osszefugges": text,
             "forrasok": {"type": "array", "items": text},
-            "modszer": {"type": "string", "enum": list(method_cards())},
             "hagyd_igy": {"type": "boolean"},
             "valtozatok": {"type": "array", "items": variant},
             "kartya": optional,
@@ -332,7 +372,7 @@ def call_kwargs(request: HelperRequest) -> dict[str, Any]:
         "system_bundle": build_system_bundle(request),
         "include_brevity_directive": False,
         "response_mime_type": "application/json",
-        "response_schema": response_schema(),
+        "response_schema": response_schema(request),
         "max_output_tokens": 2048,
         "temperature": 0.7,
         "truncation_notice_mode": "never",
@@ -369,7 +409,7 @@ class HelperAnswer:
     connection: str
     places: tuple[str, ...]
     method_title: str
-    source: str  # a program írja, a kártya alapján
+    source: str  # mindkettő a választott ötleté, nem az MI írja
     keep: bool
     variants: tuple[HelperVariant, ...]
     card_place: str
@@ -427,9 +467,6 @@ def validate(obj: Any, request: HelperRequest) -> tuple[list[str], dict[str, Any
     elif base.verses and not sources:
         problems.append("sources_required")
 
-    if obj["modszer"] not in method_cards():
-        problems.append("method_unknown")
-
     keep, variants = obj["hagyd_igy"], obj["valtozatok"]
     if not isinstance(keep, bool) or not isinstance(variants, list):
         return [*problems, "bad_variants"], {}
@@ -444,7 +481,9 @@ def validate(obj: Any, request: HelperRequest) -> tuple[list[str], dict[str, Any
             problems.append("bad_variant")
             continue
         shown = text("valtozat", item["szoveg"], MAX_VARIANT_WORDS)
-        if count_sentences(shown) > MAX_VARIANT_SENTENCES:
+        if item["jelleg"] not in request.kinds:
+            problems.append("kind_not_for_method")
+        if count_sentences(shown) > request.max_sentences:
             problems.append("variant_sentences")
         if any(m.group(0).casefold() not in own_text.casefold() for m in _MEMORY_RE.finditer(shown)):
             problems.append("invented_memory")
@@ -463,15 +502,15 @@ def validate(obj: Any, request: HelperRequest) -> tuple[list[str], dict[str, Any
 
 
 def _answer(obj: Mapping[str, Any], shown: Mapping[str, Any], request: HelperRequest) -> HelperAnswer:
-    card = method_cards()[obj["modszer"]]
-    from_book = card["forras"] == "konyv"
+    idea = request.chosen
+    assert idea is not None  # ötlet nélkül nem indul kérés
     verses = {v.id: v.label for v in request.base.verses}
     places = {p.id: p.place for p in request.base.pieces}
     return HelperAnswer(
         connection=shown["osszefugges"],
         places=tuple(verses[s] for s in dict.fromkeys(obj["forrasok"])),
-        method_title=card["cim"],
-        source=f"{BOOK_SOURCE}, {card['oldal']}" if from_book else OWN_SOURCE,
+        method_title=idea.title,
+        source=idea.source,
         keep=obj["hagyd_igy"],
         variants=tuple(shown["valtozatok"]),
         card_place=places.get(obj["kartya"] or "", "").removesuffix(" gondolata"),

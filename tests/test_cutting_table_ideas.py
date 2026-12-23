@@ -434,3 +434,46 @@ def test_idea_state_is_plain_data_under_the_cleared_prefix():
 
     assert IDEA_STATE_KEY.startswith(_UI_KEY_PREFIXES) and IDEA_NEXT_KEY.startswith(_UI_KEY_PREFIXES)
     assert json.dumps(_app().session_state[IDEA_STATE_KEY])
+
+
+def _write(at: AppTest, field: str, text: str) -> str:
+    (area,) = [a for a in at.text_area if str(a.key).startswith(f"{field}_")]
+    area.input(text).run(timeout=60)
+    return _box(at)
+
+
+@pytest.mark.parametrize("field", ["ct_thought", "ct_say"])
+def test_first_writing_switches_the_starting_idea_once_and_never_again(field):
+    at = _app()
+    start = _box(at)
+    first = _write(at, field, "Megfogta a kezét.")
+    assert first != start and "3. vers" in first and "kezét" in first
+    for text in ("Megfogta a kezét, és kopogtak.", "Kenyér van az asztalon.", "Péter sírt.", ""):
+        assert _write(at, field, text) == first
+    at.button(key="ct_idea_back").click().run(timeout=60)
+    assert _box(at) == start  # a kezdőötlet sem veszett el
+
+
+def test_an_idea_built_on_the_users_word_stays_until_a_click_even_if_the_word_is_gone():
+    at = _app()
+    first = _write(at, "ct_thought", "Isten kegyelme előbb nyit ajtót.")
+    assert "kegyelem" in first
+    captions = lambda: " ".join(str(c.value) for c in at.caption)  # noqa: E731
+    assert "korábbi mondatodhoz" not in captions()
+    assert _write(at, "ct_thought", "Előbb nyit ajtót, mint kérnénk.") == first
+    assert "korábbi mondatodhoz" in captions()
+    at.button(key="ct_idea_next").click().run(timeout=60)
+    assert _box(at) != first and "korábbi mondatodhoz" not in captions()
+
+
+def test_an_idea_the_user_paged_to_is_not_replaced_by_writing():
+    at = _app()
+    at.button(key="ct_idea_next").click().run(timeout=60)
+    picked = _box(at)
+    assert _write(at, "ct_thought", "Megfogta a kezét.") == picked
+
+
+def test_starting_idea_stays_when_nothing_is_related():
+    at = _app()
+    start = _box(at)
+    assert _write(at, "ct_thought", "Jó reggelt.") == start

@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import socket
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -56,7 +58,6 @@ def _response(**overrides) -> dict:
     return {
         "osszefugges": "Péter még csak kérdez, Anna pedig már az ajtónál áll. A gondolatod ebben a sorrendben látszik.",
         "forrasok": ["v2", "v3"],
-        "modszer": "mozdulat",
         "hagyd_igy": False,
         "valtozatok": [{"jelleg": "ige_szavaival", "szoveg": "Péter kopog. Anna nem faggatja. Kinyitja az ajtót."}],
         "kartya": "r3",
@@ -81,7 +82,7 @@ def test_preview_is_exactly_the_prompt():
     expected = []
     for title, rows in helper.sections(request):
         expected.append(title.upper())
-        expected += [f"{i} = {label}: {text}" if i else f"- {text}" for i, label, text in rows]
+        expected += [f"{i} = {label}: {text}" if i else f"- {label}: {text}" if label else f"- {text}" for i, label, text in rows]
     assert [line for line in body.split("\n") if line] == expected
     html = helper_ui.sent_html(request)
     for _title, rows in helper.sections(request):
@@ -90,12 +91,12 @@ def test_preview_is_exactly_the_prompt():
 
 def test_request_carries_the_relations_and_other_thoughts_but_no_book_reference():
     request = _request()
-    assert request.findings and all(f.endswith("]") for f in request.findings)
+    assert request.findings and not any(request.chosen.title in f and request.chosen.anchor in f for f in request.findings)
     assert request.other_ids == {"r3"}
     everything = helper.build_prompt(request) + helper.build_system_bundle(request)
     assert "Mitchell" not in everything and "174–175" not in everything
-    for name, card in method_cards().items():
-        assert f"- {name} (" in everything and card["hatar"] in everything
+    sent = [name for name, card in method_cards().items() if card["szabaly"] in everything or card["hatar"] in everything]
+    assert sent == [request.chosen.card]  # csak a választott módszer megy át
 
 
 def test_only_related_exegesis_is_sent_and_never_more_than_the_limit():
@@ -124,9 +125,9 @@ def test_good_answer_gets_its_source_from_the_program():
     assert outcome.ok, outcome.problems
     answer = outcome.answer
     assert answer.places == ("Lk 1,2", "Lk 1,3")
-    assert "Mitchell" in answer.source and method_cards()["mozdulat"]["oldal"] in answer.source
+    idea = _request().chosen
+    assert (answer.method_title, answer.source) == (idea.title, idea.source)
     assert (answer.card_place, answer.variants[0].label) == ("2. kártya", "Saját szavakkal az igéből")
-    assert "Mitchell" not in _ask(modszer="kozvetlen").answer.source
 
 
 def test_leaving_the_sentence_alone_is_a_valid_answer():
@@ -145,7 +146,8 @@ def _variant(text: str, kind: str = "ige_szavaival") -> dict:
         ({"osszefugges": "Ugyanez áll a Jn 10,9 versben is."}, "reference_unsent"),
         ({"forrasok": ["v9"]}, "source_unknown"),
         ({"forrasok": []}, "sources_required"),
-        ({"modszer": "varazslat"}, "method_unknown"),
+        ({"modszer": "reszlet"}, "fields"),
+        ({"valtozatok": [_variant("Képzeld el, hogy ma nyílik egy ajtó.", "elkepzelt")]}, "kind_not_for_method"),
         ({"valtozatok": []}, "variant_count"),
         ({"hagyd_igy": True}, "variant_count"),
         ({"valtozatok": [_variant("Egy. Kettő. Három. Négy.")]}, "variant_sentences"),
@@ -309,10 +311,52 @@ def test_variant_is_added_to_the_latest_stored_text_of_a_card_with_several_parts
     assert now[:2] == texts[:2] and now[2].startswith(texts[2] + "\n\n")
 
 
-def test_answer_stays_while_paging_and_is_marked_after_an_edit():
+def _chosen_idea(at: AppTest) -> str:
+    return re.search(r'class="ct-idea-title">([^<]+)<', _html(at)).group(1)
+
+
+def test_answer_belongs_to_the_shown_idea_and_its_method():
+    at = _app()
+    for _ in range(4):
+        assert "Összefüggés" not in _html(at)  # másik ötlet válasza nem marad itt
+        _button(at, "ct_helper_ask").click().run(timeout=90)
+        assert f"Módszer: {_chosen_idea(at)}. " in _html(at)
+        _button(at, "ct_idea_next").click().run(timeout=90)
+    _button(at, "ct_idea_back").click().run(timeout=90)
+    assert f"Módszer: {_chosen_idea(at)}. " in _html(at)  # visszalépve új kérés nélkül újra látszik
+
+
+def test_every_method_gets_its_own_card_kinds_and_demo_answer():
+    from cutting_table_ideas import methods
+
+    base = _request().chosen
+    for name, method in methods().items():
+        idea = replace(base, id=f"{name}:x", method=name, title=method["cim"], card=method["kartya"])
+        request = _request(shown=idea)
+        bundle = helper.build_system_bundle(request)
+        assert method_cards()[method["kartya"]]["szabaly"] in bundle
+        kinds = helper.response_schema(request)["properties"]["valtozatok"]["items"]["properties"]["jelleg"]["enum"]
+        assert kinds == list(request.kinds) and ("elkepzelt" in kinds) == (method["kartya"] == "parhuzam")
+        outcome = helper.ask_helper(request, demo_generate_fn(request))
+        assert outcome.ok and outcome.answer.method_title == method["cim"], (name, outcome.problems)
+
+
+def test_a_method_built_on_short_sentences_may_use_more_of_them():
+    many = [_variant("Lép. Kopog. Vár. Nyílik. Belép.")]
+    chain = replace(_request().chosen, method="lanc")
+    assert _ask(_request(shown=chain), valtozatok=many).ok
+    assert "variant_sentences" in _ask(valtozatok=many).problems
+
+
+def test_outline_text_is_not_sent_when_its_idea_is_chosen():
+    idea = replace(_request().chosen, method="vazlat_irany", card="latvany", anchor="Titkos vázlatirány", anchor_kind="A vázlatodból")
+    request = _request(shown=idea)
+    assert "Titkos vázlatirány" not in helper.build_prompt(request) + helper_ui.sent_html(request)
+
+
+def test_answer_is_marked_after_an_edit():
     at = _app()
     _button(at, "ct_helper_ask").click().run(timeout=90)
-    _button(at, "ct_idea_next").click().run(timeout=90)
     assert "Összefüggés" in _html(at) and "azóta változott" not in _html(at)
     unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
     at.text_area(key=f"ct_thought_{unit_id}").input("Egészen más gondolat.").run(timeout=90)
