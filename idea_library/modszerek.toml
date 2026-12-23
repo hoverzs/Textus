@@ -1,0 +1,238 @@
+# Vágóasztal ötletmotor — módszerek.
+#
+# forras = "konyv":  Jolyon P. Mitchell: Képszerű beszéd (magyar kiadás: Kolozsvár,
+#                    Exit, 2017) feldolgozott részleteire épül; `oldal` a feldolgozott
+#                    anyagban megadott hely.
+# forras = "textus": önálló Textus-módszer, nem a könyvből való.
+#
+# A példák (peldak.toml) mindig a Textus saját példái.
+# Helyőrzők: {szo} a talált szó, {idezet} rövid részlet az igéből,
+# {hely} „a 20. vers”, {helyen} „a 20. versben”, {masik} egy másik találat.
+
+[reszlet]
+cim = "Egyetlen részlet"
+forras = "konyv"
+oldal = "174–175. és 202–205. o."
+tanacs = "Maradj ennél az egy dolognál: „{szo}”. Mondd el, hol van és mit tesznek vele. A jelentését csak azután magyarázd, ha a hallgató már látja."
+
+[nezopont]
+cim = "Valaki más helyéről"
+forras = "konyv"
+oldal = "37–42. o."
+tanacs = "Állj most annak a helyére, akiről ritkábban esik szó: {szo}. Mit lát, mit hall, mikor érti meg, mi történik? Amit az ige nem mond el róla, azt hagyd meg kérdésnek."
+
+[hallhato]
+cim = "Kezdd azzal, ami hallatszik"
+forras = "konyv"
+oldal = "178–179. és 202–205. o."
+tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Mondd meg, honnan jön, és ki hallja. Utána tarts egy rövid csendet."
+
+[hallhato.szavak]
+"csend" = "Itt a csend is beszél: „{szo}”. Mondd el, mi hallgat el, aztán hagyd, hogy a gyülekezet is hallja ezt a csendet, mielőtt továbbmész."
+
+[erintes]
+cim = "Kövesd a kezet"
+forras = "konyv"
+oldal = "178–179. és 202–205. o."
+tanacs = "Itt valami kézzelfogható történik: „{szo}”. Mondd el egyetlen mondatban, ki nyúl kihez vagy mihez. Az érzést bízd a mozdulatra."
+
+[motivum]
+cim = "Visszatérő motívum"
+forras = "konyv"
+oldal = "43–47. és 49. o."
+tanacs = "Ugyanaz tér vissza több helyen: {szo}. Mondd ki az elején, és hozd vissza a végén. Mi változott meg közben körülötte?"
+
+[hasonlat]
+cim = "Az ige saját képe"
+forras = "konyv"
+oldal = "206–209. o."
+tanacs = "Itt maga az ige ad képet. Bontsd ki ezt, mielőtt újat keresnél. Döntsd el, melyik egy ponton világít meg valamit, és ott engedd is el."
+
+[parhuzam]
+cim = "Hétköznapi párhuzam"
+forras = "konyv"
+oldal = "168–171. és 206–209. o."
+tanacs = "Keress egy mai mozdulatot, amelyben ez látszik: {szo}. Nézd meg, ki teszi meg az első lépést az igében. A mai példában is ő kezdje."
+
+[kerdes]
+cim = "Az ige kérdése"
+forras = "konyv"
+oldal = "40–42. o."
+tanacs = "Ezt a kérdést ne válaszold meg azonnal. Olvasd fel, tarts szünetet, és hagyd, hogy a hallgató előbb magában feleljen rá."
+
+[megszolitas]
+cim = "Kinek szól a mondat?"
+forras = "konyv"
+oldal = "37–42. o."
+tanacs = "Állj meg a megszólítás előtt: „{szo}”. Mondd el, ki hallotta először ezt a szót, és csak utána fordulj vele a gyülekezethez."
+
+[kimerevites]
+cim = "Kimerevített pillanat"
+forras = "textus"
+tanacs = "Állítsd meg itt a történetet, mint egy filmkockát. Ki hol van ebben a pillanatban, és merre mozdul? Mondj róla egy mondatot jelen időben, és csak aztán menj tovább."
+
+[lathato]
+cim = "Látható és láthatatlan"
+forras = "textus"
+tanacs = "Mutasd meg előbb azt, amit le lehetne fényképezni: „{szo}”. Utána mondd ki, ami a képen nem látszana: „{masik}”. A kettő között elég egyetlen mondat."
+
+[felismeres]
+cim = "Fokozatos felismerés"
+forras = "textus"
+tanacs = "Itt fordul meg a gondolat. Mondd végig, ami előtte van, mintha még nem tudnád a folytatást. A fordulat előtt vegyél levegőt, és ne áruld el előre, mi következik."
+
+[ellentet]
+cim = "Két kép egymás mellett"
+forras = "textus"
+tanacs = "Az ige itt két dolgot állít szembe egymással. Adj mindkettőnek egy-egy rövid pillanatot a mai életből, azonos hosszúságban. A magyarázat maradjon ki közülük."
+
+[felszolitas]
+cim = "A felszólítás egyetlen napon"
+forras = "textus"
+tanacs = "Az ige itt kér valamit: „{szo}”. Mutasd meg egyetlen napon, egyetlen ember életében, hol kezdődne el. Egy jelenet többet ér, mint egy lista."
+
+[sajat_kep]
+cim = "A már kiválasztott kép"
+forras = "konyv"
+oldal = "43–47. és 49. o."
+tanacs = "Ezt a képet egyszer már kiválasztottad. Adj hozzá egyetlen igét, amely megmutatja, mi történik benne, és olvasd fel így, magyarázat nélkül."
+
+[vazlat_irany]
+cim = "Ami már ott van a vázlatodban"
+forras = "textus"
+tanacs = "Ezt az irányt a vázlatod már megadta. Írd le egyetlen jelenetként: egy hely, egy ember, egy mozdulat."
+
+[jelzo]
+cim = "Mozdulat a jelző helyett"
+forras = "konyv"
+oldal = "174–175. o."
+tanacs = "Ezt írtad: „{szo}”. Próbálj ki mellette egy megfigyelhető mozdulatot, aztán olvasd fel a jelző nélkül is. Szükség van még rá?"
+
+[szunet]
+cim = "Hol vennél levegőt?"
+forras = "konyv"
+oldal = "172–175. és 197–210. o."
+tanacs = "Egy mondatod {szo} szóból áll. Mondd ki hangosan: ahol új szereplő vagy új gondolat jön, ott kezdj új mondatot, és nevezd meg újra, ki cselekszik."
+
+[vetites]
+cim = "Aki csak hallja"
+forras = "konyv"
+oldal = "172–175. és 197–210. o."
+tanacs = "A szövegedben ez áll: „{szo}”. Mondd ki azt is, mire mutatnál, hogy az is követni tudja, aki csak a hangodat hallja."
+
+[altalanos]
+cim = "Indulj egyetlen cselekvéssel"
+forras = "konyv"
+oldal = "174–175. és 202–205. o."
+tanacs = "Képzeld el, hol találkozik valaki ezzel a kérdéssel hétfő reggel. Kezdd egyetlen mozdulattal, amelyet a hallgató maga elé tud képzelni."
+
+[altalanos_nezopont]
+cim = "Ki látná másként?"
+forras = "konyv"
+oldal = "37–42. o."
+tanacs = "Gondold végig, ki van még jelen, akiről nem szoktunk beszélni. Mondd el ugyanazt a pillanatot egyetlen mondatban az ő helyéről."
+
+[altalanos_keret]
+cim = "Ugyanaz az elején és a végén"
+forras = "konyv"
+oldal = "43–47. és 49. o."
+tanacs = "Válassz egy egyszerű tárgyat vagy mondatot, amellyel elkezded. Térj vissza hozzá a végén, és mutasd meg, mi lett más."
+
+# Kidolgozott ötletek egy-egy konkrét igeszakaszhoz: csak akkor jelennek meg,
+# ha a betöltött szövegben minden megadott versben ott vannak a jelszavak.
+
+[[igehely]]
+id = "fenykep"
+modszer = "reszlet"
+cim = "Ami lemaradna a fényképről"
+konyv = "LUK"
+fejezet = 2
+hely = "Lk 2,11–12"
+tanacs = "Indíts a 12. verssel. A jászlat és a pólyát le lehetne fényképezni. Ezután térj vissza a 11. versben a „nektek” szóhoz."
+pelda = "Ha volna egy fényképünk a jászolról, a pólyát meg tudnám mutatni rajta. De hová mutassak, ha azt szeretném megmutatni, hogy ez a gyermek értetek született?"
+jelleg = "Elképzelt fénykép, mai megszólítás"
+jelszavak = { "11" = "üdvözítő nektek", "12" = "bepólyálva jászolban" }
+
+[[igehely]]
+id = "jel"
+modszer = "nezopont"
+cim = "Mit tudnak már, amikor keresni indulnak?"
+konyv = "LUK"
+fejezet = 2
+hely = "Lk 2,11–12"
+tanacs = "Figyelj arra, milyen sorrendben halljuk, hogy ki született, és miről ismerhetjük fel. Próbáld meg a hírt annak a fülével hallani, aki most indulna el megkeresni a gyermeket."
+pelda = "Mire megtudják, hol keressék a gyermeket, már hallották, hogy ki született nekik."
+jelleg = "Saját megfogalmazás"
+jelszavak = { "11" = "üdvözítő nektek", "12" = "jel jászolban" }
+
+[[igehely]]
+id = "harom_jaszol"
+modszer = "motivum"
+cim = "Ugyanaz a jászol háromszor"
+konyv = "LUK"
+fejezet = 2
+hely = "Lk 2,7.12.16"
+tanacs = "Olvasd egymás mellé a három előfordulást. Mit tesz Mária, mit mond az angyal, és mit találnak a pásztorok?"
+pelda = "Mária a jászolba fekteti a kisfiát. A pásztorok a mezőn éppen erről a jászolról hallanak. És amikor odaérnek, ott találják a gyermeket."
+jelleg = "Saját megfogalmazás"
+jelszavak = { "7" = "jászolba fektette", "12" = "jel jászolban", "16" = "megtalálták jászolban" }
+
+[[igehely]]
+id = "agy"
+modszer = "motivum"
+cim = "Ki visz kit?"
+konyv = "MRK"
+fejezet = 2
+hely = "Mk 2,4–12"
+tanacs = "Kövesd az ágyat befelé és kifelé. A két mozdulat között hagyd megszólalni Jézus bűnbocsánatot hirdető szavát is."
+pelda = "Amikor leeresztik, az ember az ágyon fekszik. Amikor kimegy, már ő viszi az ágyat. És amikor még feküdt, Jézus már bocsánatot hirdetett neki."
+jelleg = "Saját megfogalmazás"
+jelszavak = { "4" = "leeresztették ágyat", "5" = "megbocsáttattak", "12" = "felvette ágyát" }
+
+[[igehely]]
+id = "barany"
+modszer = "reszlet"
+cim = "Hol fekszik a bárány?"
+konyv = "2SA"
+fejezet = 12
+hely = "2Sám 12,3"
+tanacs = "A szeretet mértékét érzékelteti, hol feküdt a bárány. Mondd el ezt az egy részletet, és hagyj időt a hallgatónak."
+pelda = "Ha megszámoljuk a szegény ember állatait, egyig jutunk. De hol keressük azt az egyet? Ott fekszik a gazdája ölében."
+jelleg = "Saját megfogalmazás"
+jelszavak = { "3" = "báránykája ölében" }
+
+[[igehely]]
+id = "megszolitas"
+modszer = "nezopont"
+cim = "Kire mutat a mondat?"
+konyv = "2SA"
+fejezet = 12
+hely = "2Sám 12,5–7"
+tanacs = "Olvasd egymás mellé Dávid ítéletét és Nátán válaszát. Hagyd hallatszani, hogyan lesz a távoli emberből megszólított ember."
+pelda = "Dávid már tudja, mit érdemel az az ember. Amikor Nátán válaszol, Dávid a saját ítéletét hallja vissza."
+jelleg = "Saját megfogalmazás"
+jelszavak = { "5" = "dávid az ember", "7" = "te vagy ember" }
+
+[[igehely]]
+id = "vagtat"
+modszer = "hallhato"
+cim = "A vágta után"
+konyv = "ISA"
+fejezet = 30
+hely = "Ézs 30,16–18"
+tanacs = "A menekülők sietségét a beszéd tempójával is érzékeltetheted. Lassíts le annál, hogy ki vár és miért."
+pelda = "Ők arra számítanak, hogy lóháton elég gyorsak lesznek. És ha az üldözőik is gyorsak? Az Úr közben arra vár, hogy megkegyelmezhessen nekik."
+jelleg = "Saját megfogalmazás"
+jelszavak = { "16" = "lóháton vágtatunk", "18" = "vár megkegyelmezhessen" }
+
+[[igehely]]
+id = "fohasz"
+modszer = "parhuzam"
+cim = "Egy név két megálló között"
+konyv = "1TH"
+fejezet = 5
+hely = "1Thessz 5,17"
+tanacs = "Ha a felszólításhoz hétköznapi példát keresel, elég egy rövid pillanat. Mondd el utána az igét is, hogy az imádkozás tágabb értelme megmaradjon."
+pelda = "A buszon eszedbe jut az, akit ma műtenek. Mire a következő megállóhoz érsz, talán csak a nevét mondtad ki Isten előtt."
+jelleg = "Elképzelt mai példa"
+jelszavak = { "17" = "szüntelenül imádkozzatok" }

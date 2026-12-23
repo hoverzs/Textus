@@ -820,7 +820,12 @@ def test_live_technical_failure_shows_the_fixed_message_only():
 
 
 def test_live_blocked_request_makes_no_call():
-    at = _live_app({"mode": "live"}, ct_view="grid", cutting_table=build_state()[0]["cutting_table"])
+    # Szöveg nélküli kártyáknál nincs mit megnézni: a gomb meg sem jelenik.
+    table = build_state()[0]["cutting_table"]
+    for copy in table["copies"]:
+        for segment in copy["segments"]:
+            segment["text"] = ""
+    at = _live_app({"mode": "live"}, ct_view="arc", cutting_table=table)
     _button(at, "ct_mentor_toggle").click()
     at = at.run(timeout=90)
     assert _button(at, "ct_mentor_ask") is None and _calls(at) == []

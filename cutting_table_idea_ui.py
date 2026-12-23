@@ -1,0 +1,169 @@
+"""Vágóasztal — az ötletdoboz.
+
+Megnyitáskor azonnal mutat egy ötletet a projektben már meglévő anyagból
+(`cutting_table_ideas`). Nem kér adatot, nem hív MI-t, és a projektbe semmit
+sem ír: a lapozás állása csak munkamenet-kulcs (`_ct_*`).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from html import escape
+from typing import Any
+
+import streamlit as st
+
+from bible_text_ui import get_bible_text_snapshot
+from cutting_table_data import unit_segments, unit_thought
+from cutting_table_ideas import Idea, IdeaContext, split_verses, suggest
+from cutting_table_mentor_context import bible_input_from_snapshot, passage_belongs_to_reference
+from cutting_table_views import selected_unit_id, source_movement
+from sermon_workshop_data import SERMON_WORKSHOP_KEY
+
+IDEA_STATE_KEY = "_ct_ideas"
+IDEA_NEXT_KEY = "ct_idea_next"
+
+_CARD_VERSES_RE = re.compile(r"\d+\s*[,:]\s*(\d+)(?:\s*[–-]\s*(\d+))?(?!\s*[,:]\s*\d)")
+
+
+def _card_verses(passage: str) -> frozenset[int]:
+    out: set[int] = set()
+    for match in _CARD_VERSES_RE.finditer(passage or ""):
+        first, last = int(match.group(1)), int(match.group(2) or match.group(1))
+        out.update(range(first, min(last, first + 60) + 1))
+    return frozenset(out)
+
+
+def _book_and_chapter(reference: str) -> tuple[str, int]:
+    try:
+        from ruf_bible_service import parse_bible_reference
+
+        parsed = parse_bible_reference(reference)
+    except Exception:  # noqa: BLE001 — értelmezhetetlen igehely: nincs könyvkód
+        return "", 0
+    return parsed.book.code, parsed.chapter
+
+
+def build_idea_context(copy: Mapping[str, Any]) -> IdeaContext:
+    """Csak olvas: textus, fő gondolat, elfogadott képek, jóváhagyott
+    felismerések és a kiválasztott kártya. A saját jegyzet nem kerül bele."""
+    bible = bible_input_from_snapshot(get_bible_text_snapshot(st.session_state))
+    text = bible.passage_text if passage_belongs_to_reference(bible) else ""
+    book, chapter = _book_and_chapter(bible.reference)
+    workshop = st.session_state.get(SERMON_WORKSHOP_KEY)
+    workshop = workshop if isinstance(workshop, Mapping) else {}
+    study = st.session_state.get("text_workshop")
+    study = study if isinstance(study, Mapping) else {}
+    insights = study.get("approved_insights")
+    images = workshop.get("selected_images")
+    images = [i for i in images if isinstance(i, Mapping) and i.get("image")] if isinstance(images, list) else []
+
+    uid = selected_unit_id(copy)
+    unit = next((u for u in copy.get("units", []) if u["id"] == uid), None)
+    movement = source_movement(copy, unit) if unit else None
+    source_key = str((unit or {}).get("source_key") or "").split("#", 1)[0]
+    ours = [str(i["image"]) for i in images if source_key and i.get("movement_id") == source_key]
+    return IdeaContext(
+        reference=bible.reference,
+        book=book,
+        chapter=chapter,
+        verses=split_verses(text, bible.reference),
+        main_idea=" ".join(
+            str(v).strip() for v in (workshop.get("sermon_main_idea"), study.get("text_main_idea")) if str(v or "").strip()
+        ),
+        insights=tuple(
+            str(i.get("content") or "").strip()
+            for i in (insights if isinstance(insights, list) else [])
+            if isinstance(i, Mapping) and str(i.get("content") or "").strip()
+        ),
+        thought=unit_thought(copy, unit) if unit else "",
+        spoken="\n".join(str(s.get("text") or "") for s in unit_segments(copy, unit)) if unit else "",
+        card_verses=_card_verses(str(unit.get("passage") or "")) if unit else frozenset(),
+        card_images=tuple(ours),
+        images=tuple(str(i["image"]) for i in images if str(i["image"]) not in ours),
+        directions=(str(movement.get("illustration_direction") or "").strip(),)
+        if movement and str(movement.get("illustration_direction") or "").strip()
+        else (),
+    )
+
+
+def _state() -> dict[str, Any]:
+    state = st.session_state.get(IDEA_STATE_KEY)
+    if not isinstance(state, dict):
+        state = {"current": {}, "seen": []}
+        st.session_state[IDEA_STATE_KEY] = state
+    return state
+
+
+def _show(uid: str, idea_id: str) -> None:
+    state = _state()
+    state["current"][uid] = idea_id
+    state["seen"] = [i for i in state["seen"] if i != idea_id] + [idea_id]
+
+
+def current_idea(uid: str, ideas: tuple[Idea, ...]) -> Idea:
+    """A kártyához legutóbb mutatott ötlet marad, amíg érvényes: írás közben
+    nem cserélődik ki. Másik kártyán lehetőleg még nem látott ötlet jön."""
+    state = _state()
+    shown = next((i for i in ideas if i.id == state["current"].get(uid)), None)
+    if shown is None:
+        shown = next((i for i in ideas if i.id not in state["seen"]), ideas[0])
+        _show(uid, shown.id)
+    return shown
+
+
+def _next_idea(uid: str, ids: tuple[str, ...]) -> None:
+    seen = _state()["seen"]
+    fresh = [i for i in ids if i not in seen]
+    # Ha már mind sorra került, a legrégebben látott jön újra.
+    _show(uid, fresh[0] if fresh else min(ids, key=seen.index))
+
+
+def idea_html(idea: Idea) -> str:
+    anchor = ""
+    if idea.anchor:
+        tag = "q" if idea.quoted else "p"
+        place = f" · {escape(idea.place)}" if idea.place else ""
+        anchor = (
+            f'<div class="ct-idea-anchor"><span class="ct-idea-label">{escape(idea.anchor_kind)}{place}</span>'
+            f"<{tag}>{escape(idea.anchor)}</{tag}></div>"
+        )
+    basis = f"Módszer: {idea.source}" if idea.from_book else idea.source
+    return (
+        f'<div class="ct-idea"><div class="ct-idea-main"><div class="ct-idea-title">{escape(idea.title)}</div>'
+        f'{anchor}<p class="ct-idea-advice">{escape(idea.advice)}</p></div>'
+        f'<div class="ct-idea-example"><span class="ct-idea-label">Például</span><p>{escape(idea.example)}</p>'
+        f'<span class="ct-idea-kind">{escape(idea.example_kind)}</span></div></div>'
+        f'<div class="ct-idea-source">{escape(basis.rstrip("."))}. A példa a Textus sajátja.</div>'
+    )
+
+
+@st.fragment
+def render_idea_box(copy: Mapping[str, Any]) -> None:
+    ctx = build_idea_context(copy)
+    ideas = suggest(ctx)
+    uid = selected_unit_id(copy)
+    idea = current_idea(uid, ideas)
+    with st.container(key="ct_idea_box"):
+        with st.container(horizontal=True, vertical_alignment="center", key="ct_idea_head"):
+            st.markdown(
+                '<div class="ct-idea-eyebrow">Ötlet az igeszakaszodhoz</div>'
+                if ctx.verses
+                else '<div class="ct-idea-eyebrow">Ötlet az induláshoz</div>',
+                unsafe_allow_html=True,
+            )
+            if len(ideas) > 1:
+                st.button(
+                    "Másik ötlet",
+                    key=IDEA_NEXT_KEY,
+                    icon=":material/refresh:",
+                    on_click=_next_idea,
+                    args=(uid, tuple(i.id for i in ideas)),
+                )
+        st.markdown(idea_html(idea), unsafe_allow_html=True)
+        if not ctx.verses:
+            st.caption("Ha betöltöd az igeszakasz szövegét, az ötletek ahhoz igazodnak.")
+
+
+__all__ = ["IDEA_NEXT_KEY", "IDEA_STATE_KEY", "build_idea_context", "current_idea", "idea_html", "render_idea_box"]

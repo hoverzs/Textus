@@ -115,13 +115,12 @@ def test_intro_text_is_shown():
     assert "Ezt a lépést nyugodtan kihagyhatod" in _texts(at)
 
 
-def test_without_outline_offers_back_button_and_writes_nothing():
+def test_without_outline_starts_with_an_empty_card_and_writes_nothing():
     at = _app(_seven_sw())
     assert not at.exception
-    assert "Még nincs vázlat" in _texts(at)
+    assert [b.key for b in at.button if str(b.key).startswith("ct_card_") and b.key != "ct_card_add"]
+    assert "Vázlat és korábbi változatok" not in _texts(at)
     assert CUTTING_TABLE_KEY not in at.session_state
-    at.button(key="ct_back_to_sermon_workshop").click().run(timeout=60)
-    assert _get(at, "ui_mode") == "sermon_workshop"
 
 
 def test_pending_proposal_is_left_to_the_original_workshop():
@@ -152,19 +151,21 @@ def test_opening_and_reopening_does_not_change_project_fingerprint():
 # --- munkapéldány ---------------------------------------------------------------
 
 
-def test_single_layer_needs_no_choice_and_copy_keeps_source_intact():
-    sw = _seven_sw(entry="Négyen viszik az ágyat.", arrival="Viszi az ágyát.")
-    at = _app(sw)
-    assert not [r for r in at.radio if r.key == "ct_source_layer"]
-    source_before = copy.deepcopy(at.session_state[SERMON_WORKSHOP_KEY])
-    at.button(key="ct_create_copy").click().run(timeout=60)
+def _first_edit(at: AppTest, text: str = "Elkezdtem.") -> dict:
+    unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
+    at.text_area(key=f"ct_say_{unit_id}").input(text).run(timeout=60)
     assert not at.exception
-    table = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])
-    (working,) = table["copies"]
+    return normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])
+
+
+def test_single_layer_needs_no_choice_and_cards_keep_source_intact():
+    at = _app(_seven_sw(entry="Négyen viszik az ágyat.", arrival="Viszi az ágyát."))
+    assert not [r for r in at.radio if r.key == "ct_new_copy_layer"]
+    source_before = copy.deepcopy(at.session_state[SERMON_WORKSHOP_KEY])
+    (working,) = _first_edit(at)["copies"]
     assert [u["working_title"] for u in working["units"]] == ["Belépés", "Megérkezés"]
     assert working["source"]["layer"] == "points"
     assert at.session_state[SERMON_WORKSHOP_KEY] == source_before
-    assert "A beszéd vázlatpontjai" in _texts(at)  # áttekintő sáv a nézetek fölött
 
 
 def test_two_layers_default_to_developed_and_allow_points():
@@ -175,48 +176,49 @@ def test_two_layers_default_to_developed_and_allow_points():
         "movements": [_movement("a", "Az ágy", "Mások viszik"), _movement("b", "A szó", "Megbocsáttattak")],
     }
     at = _app(sw)
-    radio = at.radio(key="ct_source_layer")
+    assert at.session_state["_ct_draft"]["copy"]["source"]["layer"] == "developed"
+    radio = at.radio(key="ct_new_copy_layer")
     assert radio.value == "developed"
     radio.set_value("points").run(timeout=60)
-    at.button(key="ct_create_copy").click().run(timeout=60)
-    working = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["copies"][0]
+    at.button(key="ct_create_new_copy").click().run(timeout=60)
+    (working,) = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["copies"]
     assert working["source"]["layer"] == "points"
     assert len(working["units"]) == 1
 
 
 def test_source_change_is_flagged_and_old_copy_is_kept():
-    sw = _seven_sw(entry="Négyen viszik az ágyat.")
-    at = _app(sw)
-    at.button(key="ct_create_copy").click().run(timeout=60)
+    at = _app(_seven_sw(entry="Négyen viszik az ágyat."))
+    (first,) = _first_edit(at)["copies"]
     changed = copy.deepcopy(at.session_state[SERMON_WORKSHOP_KEY])
     changed["arc"]["entry"]["text"] = "Négyen hozzák a tetőn át."
     at.session_state[SERMON_WORKSHOP_KEY] = changed
     at.run(timeout=60)
-    assert "Az eredeti vázlat azóta változott" in _texts(at)
-    first = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["copies"][0]
+    assert "A vázlatod azóta változott" in _texts(at)
+    assert normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["copies"] == [first]
     assert first["source"]["units"][0]["text"] == "Négyen viszik az ágyat."
 
     at.button(key="ct_create_new_copy").click().run(timeout=60)
     table = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])
-    assert len(table["copies"]) == 2
-    assert table["copies"][0] == first
+    assert len(table["copies"]) == 2 and table["copies"][0] == first
     assert table["active_copy_id"] == table["copies"][1]["id"]
-    assert "Az eredeti vázlat azóta változott" not in _texts(at)
+    assert "A vázlatod azóta változott" not in _texts(at)
 
     at.selectbox(key="ct_active_copy").set_value(first["id"]).run(timeout=60)
-    table = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])
-    assert table["active_copy_id"] == first["id"]
-    assert "Az eredeti vázlat azóta változott" in _texts(at)
+    assert normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["active_copy_id"] == first["id"]
+    assert "A vázlatod azóta változott" in _texts(at)
 
 
 def test_resync_clears_previous_project_ui_state():
     sw = _seven_sw(entry="Egy.")
     sw["developed_outline"] = {"movements": [_movement("a", "A", "Állítás")]}
     at = _app(sw)
-    at.radio(key="ct_source_layer").set_value("points").run(timeout=60)
-    assert _get(at, "ct_source_layer") == "points"
+    at.radio(key="ct_new_copy_layer").set_value("points").run(timeout=60)
+    at.button(key="ct_idea_next").click().run(timeout=60)
+    old_draft = at.session_state["_ct_draft"]["copy"]["id"]
+    assert len(at.session_state["_ct_ideas"]["seen"]) == 2
     at.session_state["_ct_ui_resync"] = True
     at.run(timeout=60)
-    # A resync után az alapértelmezett (friss kidolgozott) réteg áll vissza.
-    assert at.radio(key="ct_source_layer").value == "developed"
+    assert at.radio(key="ct_new_copy_layer").value == "developed"
+    assert at.session_state["_ct_draft"]["copy"]["id"] != old_draft
+    assert len(at.session_state["_ct_ideas"]["seen"]) == 1
     assert "_ct_ui_resync" not in at.session_state
