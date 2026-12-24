@@ -747,9 +747,10 @@ def _plain_references(text: str, request: MentorRequest) -> str:
 _SEEN_REFERENCE_RE = re.compile(
     _PLAIN_REFERENCE_RE.pattern.split("|")[0] + r"|\b(?:\d+\.?\s*[-–]\s*)?\d+\.\s*vers(?!eny|szak|láb|sor)"
 )
-# „Lk 1,3: „…””, „a 3. versben ez áll: „…””: az idézet elé írt igehely
+# „Lk 1,3: „…””, „a 3. versben ez áll: „…””: az idézet elé írt igehely. Sor végi
+# zárójel után az igehely az előző idézeté, nem a következő sorban állóé.
 _BEFORE_QUOTE_RE = re.compile(
-    r"(?:[bB][ae]n)?\)?\s*(?:(?:így|ez|ezt)\s+)?(?:áll|szól|mondja|olvassuk|olvasod)?\s*[:–—-]?\s*"
+    r"(?:[bB][ae]n)?(?:\)(?!\s*\n))?\s*(?:(?:így|ez|ezt)\s+)?(?:áll|szól|mondja|olvassuk|olvasod)?\s*[:–—-]?\s*"
 )
 
 

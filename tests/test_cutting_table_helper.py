@@ -211,9 +211,9 @@ def test_provider_errors_never_look_like_an_answer():
 
 def test_the_instruction_allows_dialogue_and_keeps_the_borders():
     text = helper.build_system_bundle(_request())
-    for part in ("három valóban különböző", "Ha mást kér", "korábbi irányt", "új nézőpontot", "visszakérdez", "Elképzelt jelenet:", "betűre pontosan"):
+    for part in ("három valóban különböző", "Ha mást kér", "korábbi irányt", "új nézőpontot", "visszakérdez", "te mit tennél", "Elképzelt jelenet:", "betűre pontosan"):
         assert part in text
-    assert len(text.split()) < 420
+    assert len(text.split()) < 430
 
 
 # --- a válasz olvasása --------------------------------------------------------------
@@ -237,6 +237,7 @@ def test_speakable_parts_are_separated_and_free_of_markup():
         ("Lk 1,2: „Valami egészen más mondat”", "quote_altered"),
         ("A 2. versben ez áll: „Valami egészen más mondat”", "quote_altered"),
         ("„Anna kinyitotta az ajtót” (Lk 1,2)", "quote_wrong_verse"),
+        ("(Lk 1,2) „Anna kinyitotta az ajtót”", "quote_wrong_verse"),
         ("„hagyta magára” (Lk 1,4)", "quote_negation_cut"),
         ("„Emlékezetből idézett mondat” (Jn 3,16)", "quote_unsent_verse"),
         ("Jn 3,16: „Emlékezetből idézett mondat”", "quote_unsent_verse"),
@@ -259,6 +260,8 @@ def test_doubtful_scripture_is_marked_and_the_rest_stays(text, note):
     (
         "„Péter bekopogott, és ezt kérdezte” (Lk 1,2)",
         "A 2. versben: „Van itt valaki?”",
+        # az igehely az előtte álló idézeté, nem a következő sorban állóé
+        "„Péter bekopogott, és ezt kérdezte” (Lk 1,2)\n„Anna kinyitotta az ajtót” (Lk 1,3)",
         "Elképzelem, hogy valaki ezt súgja: „Nézd már, ki áll ott!”",
         "A 4. vers után hangozzon el ez: „Vajon ki áll még kint?”",
         "Így kezdeném: „Még keressük a szavakat.”",
