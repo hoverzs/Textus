@@ -1,6 +1,6 @@
 # Vágóasztal: szabad ötletelés
 
-Állapot: 2026. december 24., elkészült, kikapcsolva. Az élő próbák lefutottak, az eredményt a tulajdonos elfogadta. Véleménykérésre a modell néha a saját javaslata mellé további lehetőségeket is felsorol; ez elfogadott. A működés leírása: [vagoasztal.md](vagoasztal.md).
+Állapot: 2026. december 24., elkészült, élő módban csak a tulajdonos fiókjában látszik. Az élő próbák lefutottak, az eredményt a tulajdonos elfogadta. Véleménykérésre a modell néha a saját javaslata mellé további lehetőségeket is felsorol; ez elfogadott. A működés leírása: [vagoasztal.md](vagoasztal.md).
 
 ## Mi változna?
 
@@ -100,5 +100,5 @@ Melyik áll közelebb ahhoz, amit vasárnap mondani szeretnél?
 
 ## Ami még hátravan
 
-1. Bekapcsolás és élesítés, külön engedéllyel (`HELPER_LIVE_READY`).
+1. Megnyitás minden bejelentkezett felhasználónak, külön engedéllyel (`HELPER_LIVE_READY`).
 2. A napi 15 hívás a Mentorral közös marad. Bekapcsolás után érdemes megnézni, elég-e a beszélgetéshez.

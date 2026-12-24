@@ -32,6 +32,21 @@ def is_signed_in() -> bool:
     return bool(storage._authenticated_sub())
 
 
+def is_owner_account() -> bool:
+    """A Textus tulajdonosának hitelesített fiókja (ugyanaz a szabály, mint az
+    illusztráció-review panelé). Helyi gépen sem ad kivételt; hibánál hamis."""
+    try:
+        import streamlit as st
+
+        from illustration_review_ui import is_authenticated_owner
+
+        return is_signed_in() and is_authenticated_owner(
+            is_logged_in=bool(st.user.get("is_logged_in", False)), email=st.user.get("email")
+        )
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def is_local_developer() -> bool:
     try:
         from illustration_review_ui import is_local_loopback_request
@@ -85,4 +100,4 @@ def reserve_for(config: MentorConfig, state: Mapping[str, Any]) -> str | None:
     return None if limit is None else reserve_daily_call(limit)
 
 
-__all__ = ["USAGE_NAMESPACE", "is_local_developer", "is_signed_in", "may_use", "reserve_daily_call", "reserve_for", "uses_own_key"]
+__all__ = ["USAGE_NAMESPACE", "is_local_developer", "is_owner_account", "is_signed_in", "may_use", "reserve_daily_call", "reserve_for", "uses_own_key"]

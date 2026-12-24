@@ -38,7 +38,7 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 2. **Elkészült:** szerkesztőfelület négy nézettel, majd vizuális és homiletikai finomítás; felületét a 4. pont váltotta fel.
 3. **Elkészült:** védett átadás az Íróasztalra, külön előnézet nélkül (lásd lent).
 4. **Elkészült (egyszerűsítés, 1. szakasz):** ötletdoboz, kétmezős kártya, három nézet.
-5. **Elkészült helyben (2. szakasz):** kapcsolatkereső ötletmotor, „Előző” gomb, elhagyható mintapélda, beszélgetés az MI-vel, mintaválaszokkal. A 12 üzenetes élő próba 2026. december 24-én lefutott. A `HELPER_LIVE_READY` kapcsoló hamis, ezért a mező élő módú kiadásban nem jelenik meg.
+5. **Elkészült helyben (2. szakasz):** kapcsolatkereső ötletmotor, „Előző” gomb, elhagyható mintapélda, beszélgetés az MI-vel, mintaválaszokkal. A 12 üzenetes élő próba 2026. december 24-én lefutott. Élő módban a mező egyelőre csak a tulajdonos hitelesített fiókjában jelenik meg (`is_owner_account`); `HELPER_LIVE_READY = True` nyitná meg minden bejelentkezett felhasználónak.
 6. **Kiadás előtt kötelező:** a beszélgetés bekapcsolásának külön jóváhagyása. A visszaállításkor lehetséges adatvesztés (40-nél több vázlatpont és saját gondolat együtt) megszűnt.
 
 ## Ötletdoboz
@@ -61,7 +61,7 @@ A fül legtetején áll (a Halláspróbában nem), és kártya vagy vázlat nél
 
 ## Beszélgetés az MI-vel
 
-Az ötletdoboz alján egyetlen mező áll. Ugyanitt lehet a látható ötletet kidolgozni, szabadon ötletelni, visszakérdezni, egy korábbi irányt továbbvinni vagy egészen mást kérni. Mód- és módszerválasztó nincs. Egy elküldött üzenet legfeljebb egy hívás, ismétlés nincs. A `HELPER_LIVE_READY` hamis, ezért élő módban a mező még nem látszik.
+Az ötletdoboz alján egyetlen mező áll. Ugyanitt lehet a látható ötletet kidolgozni, szabadon ötletelni, visszakérdezni, egy korábbi irányt továbbvinni vagy egészen mást kérni. Mód- és módszerválasztó nincs. Egy elküldött üzenet legfeljebb egy hívás, ismétlés nincs. Élő módban egyelőre csak a tulajdonos látja.
 
 - **Emlékezet.** A beszélgetés a kártyához és a betöltött igeszakaszhoz tartozik, lapozáskor megmarad. Az utolsó hat kérdés-válasz megy át (legfeljebb 12 000 karakter, egész üzenetek). Csak a munkamenetben él, a projektbe nem kerül, projektváltáskor törlődik. A sikertelen üzenet a következőig olvasható, de nem megy át.
 - **Mit kap:** a látható ötletet, tanácsát és módszerkártyáját (a vázlat illusztrációs irányának szövegét nem), a kártya két mezőjét, a fő gondolatot, a verseket, a program megfigyeléseit, a többi kártya gondolatát, a jóváhagyott felismeréseket, az elfogadott képeket, az exegézis kapcsolódó bekezdéseit (legfeljebb 2500 karakter), a beszélgetés eddigi részét és az új üzenetet. A „Mit kap meg az MI?” ugyanabból a listából rajzol, mint a prompt (`sections`). Saját jegyzet, megjegyzés és próbajegyzet soha nem kerül bele.

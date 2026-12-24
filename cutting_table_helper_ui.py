@@ -35,15 +35,15 @@ from cutting_table_helper import (
 )
 from cutting_table_helper_demo import demo_generate_fn
 from cutting_table_ideas import Idea, IdeaContext, current_version, told_again
-from cutting_table_mentor_access import reserve_for, uses_own_key
+from cutting_table_mentor_access import is_owner_account, reserve_for, uses_own_key
 from cutting_table_mentor_config import MENTOR_MODE_DEMO, MENTOR_MODE_LIVE, mentor_config
 from cutting_table_mentor_context import bible_input_from_snapshot
 from cutting_table_mentor_live import LiveMentorCaller, record_usage
 from cutting_table_mentor_ui import mentor_enabled
 from cutting_table_views import run_operation
 
-# Az élő hívás a külön engedélyezett próba után kapcsolható be. Addig élő
-# módú kiadásban sem jelenik meg a mező, csak a helyi bemutatóban.
+# Élő módban a mező egyelőre csak a tulajdonos fiókjában jelenik meg
+# (``helper_live``). True: minden bejelentkezett felhasználónak.
 HELPER_LIVE_READY = False
 
 ASK_KEY = "ct_helper_ask"
@@ -81,10 +81,14 @@ padding:12px 16px!important;gap:8px!important;box-shadow:var(--tx-shadow-surface
 """
 
 
+def helper_live() -> bool:
+    return HELPER_LIVE_READY or is_owner_account()
+
+
 def helper_enabled(generate_fn: Callable[..., Any] | None = None) -> bool:
     if not mentor_enabled(generate_fn):
         return False
-    return mentor_config().mode == MENTOR_MODE_DEMO or HELPER_LIVE_READY
+    return mentor_config().mode == MENTOR_MODE_DEMO or helper_live()
 
 
 # --- a beszélgetés állapota ---------------------------------------------------------
@@ -135,7 +139,7 @@ def _ask(request: HelperRequest, message: str, generate_fn: Callable[..., Any] |
     config = mentor_config()
     if config.mode != MENTOR_MODE_LIVE:
         return ask_helper(request, message, demo_generate_fn(request, message))
-    if not HELPER_LIVE_READY or generate_fn is None:
+    if not helper_live() or generate_fn is None:
         return None
     caller = LiveMentorCaller(generate_fn, config, reserve=lambda: reserve_for(config, st.session_state))
     with st.spinner("Gondolkodom rajta…"):

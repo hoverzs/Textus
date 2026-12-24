@@ -29,6 +29,7 @@ from cutting_table_mentor_engine import (
     TECHNICAL_MESSAGES,
     MentorCallError,
 )
+import cutting_table_mentor_access as mentor_access
 from cutting_table_mentor_quotes import doubtful_parts
 from sermon_workshop_data import SERMON_WORKSHOP_KEY, get_default_sermon_workshop
 from tests.cutting_table_mentor_fixtures import MAIN_IDEA, PROBES, build_state, placeholder_passage
@@ -437,11 +438,51 @@ def _spoken(at: AppTest) -> str:
     return str(unit_segments(copy, copy["units"][0]["id"])[-1]["text"])
 
 
-def test_hidden_when_the_mentor_is_off_and_in_live_mode_until_the_trial():
+def test_hidden_when_the_mentor_is_off_and_in_live_mode_for_other_users():
     assert helper_ui.HELPER_LIVE_READY is False
     for at in (_app(None), _app("off"), _app("live", _render_live)):
         assert not at.chat_input and "ct-helper" not in _html(at)
         assert _button(at, "ct_idea_next") is not None
+
+
+def test_live_mode_shows_the_field_only_to_the_owner(monkeypatch):
+    monkeypatch.setattr(helper_ui, "is_owner_account", lambda: True)
+    assert len(_app("live", _render_live).chat_input) == 1  # megjelenik, de magától nem hív
+    assert not _app("off").chat_input  # az üzemeltetői kapcsoló a tulajdonosnál is dönt
+
+
+@pytest.mark.parametrize(
+    ("user", "expected"),
+    (
+        ({"is_logged_in": True, "sub": "g-1", "email": " OWNER@example.org "}, True),
+        ({"is_logged_in": True, "sub": "g-2", "email": "masvalaki@example.org"}, False),
+        ({"is_logged_in": True, "sub": "g-2"}, False),
+        ({"is_logged_in": True, "sub": "", "email": "owner@example.org"}, False),
+        ({"is_logged_in": False, "sub": "g-1", "email": "owner@example.org"}, False),
+        ({}, False),
+    ),
+)
+def test_owner_account_needs_a_verified_login_with_the_owner_address(monkeypatch, user, expected):
+    import illustration_review_ui
+    import streamlit
+
+    monkeypatch.undo()  # a fájl közös belépés-helyettesítője nélkül
+    monkeypatch.setattr(illustration_review_ui, "REVIEWER_EMAIL", "owner@example.org")
+    monkeypatch.setattr(illustration_review_ui, "is_local_loopback_request", lambda: True)  # nem ad jogot
+    monkeypatch.setattr(streamlit, "user", user)
+    assert mentor_access.is_owner_account() is expected
+
+
+def test_a_message_from_another_account_starts_no_live_call(monkeypatch):
+    class Config:
+        mode, model, model_known, timeout_s = "live", "gemini-3.6-flash", True, 30
+
+    def generate(*_a, **_k):
+        raise AssertionError("nem indulhat hívás")
+
+    monkeypatch.setattr(helper_ui, "mentor_config", lambda: Config)
+    monkeypatch.setattr(helper_ui, "is_owner_account", lambda: False)
+    assert helper_ui._ask(_request(), "Mondj egyet.", generate) is None
 
 
 def test_a_conversation_builds_on_what_was_said(monkeypatch):
@@ -576,7 +617,7 @@ def test_live_messages_share_the_daily_quota_with_the_mentor(monkeypatch):
     class Config:
         mode, model, model_known, timeout_s = "live", "gemini-3.6-flash", True, 30
 
-    monkeypatch.setattr(helper_ui, "HELPER_LIVE_READY", True)
+    monkeypatch.setattr(helper_ui, "is_owner_account", lambda: True)
     monkeypatch.setattr(helper_ui, "mentor_config", lambda: Config)
     monkeypatch.setattr(helper_ui, "record_usage", lambda *_a: None)
     monkeypatch.setattr(helper_ui, "reserve_for", lambda *_a: reserved.append(1) or (OUTCOME_LIMIT if len(reserved) > 1 else None))
