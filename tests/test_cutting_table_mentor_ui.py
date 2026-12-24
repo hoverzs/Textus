@@ -243,13 +243,20 @@ def test_demo_is_hidden_from_visitors_of_a_public_host(monkeypatch):
     assert not at.exception and _button(at, "ct_mentor_toggle") is None and _button(at, "ct_mentor_ask") is None
 
 
+def _show(at: AppTest, view: str, refs: dict) -> AppTest:
+    """A „grid” nézőpont az Áttekintés, kiemelt motívummal."""
+    at.session_state["ct_view"] = "arc" if view == "grid" else view
+    if view == "grid":
+        at.session_state["_ct_grid_motif"] = refs["motif"]
+    else:
+        at.session_state["_ct_grid_motif"] = ""
+    return at.run(timeout=90)
+
+
 @pytest.mark.parametrize("view", VIEWS)
 def test_same_single_button_and_panel_in_every_view(view):
-    state, _cid, _refs = build_sermon()
-    at = _app(**state)
-    at.session_state["ct_view"] = view
-    at = at.run(timeout=90)
-    at = _open(at)
+    state, _cid, refs = build_sermon()
+    at = _open(_show(_app(**state), view, refs))
     assert not at.exception
     html = _html(at)
     assert html.count('class="ct-mentor-title"') == 1 and "Homiletikai mentor" in html
@@ -268,25 +275,22 @@ def test_same_single_button_and_panel_in_every_view(view):
     assert _html(at).count('class="ct-mentor-answer') == 1
     # A válasz a saját nézetéhez tartozik.
     other = "arc" if view != "arc" else "scenes"
-    at.session_state["ct_view"] = other
-    at = at.run(timeout=90)
+    at = _show(at, other, refs)
     assert 'class="ct-mentor-title"' in _html(at) and 'class="ct-mentor-answer' not in _html(at)
 
 
 @pytest.mark.parametrize(
     ("view", "expected"),
     [
-        ("scenes", "Most az 1. vázlatpont szövegét nézi."),
+        ("scenes", "Most az 1. kártya szövegét nézi."),
         ("arc", "Most a teljes beszéd ívét nézi."),
         ("grid", "Most a „kapu” motívum útját nézi."),
         ("rehearsal", "Most a próba látható szövegét nézi."),
     ],
 )
 def test_panel_says_what_it_reads(view, expected):
-    state, _cid, _refs = build_sermon()
-    at = _app(**state)
-    at.session_state["ct_view"] = view
-    at = _open(at.run(timeout=90))
+    state, _cid, refs = build_sermon()
+    at = _open(_show(_app(**state), view, refs))
     assert expected in _html(at)
 
 
@@ -306,26 +310,18 @@ def test_rehearsal_scene_choice_is_followed():
     at = _app(**state)
     at.session_state["ct_view"] = "rehearsal"
     at = _open(at.run(timeout=90))
-    at.radio(key="ct_rehearsal_scope").set_value("scene")
-    at = at.run(timeout=90)
-    assert "2. vázlatpont" not in _preview_text(at)
+    assert "belülről nyílik" in _preview_text(at) and "kopogni" in _preview_text(at)
     at.selectbox(key="ct_rehearsal_scene").set_value(refs["scene2"])
     at = at.run(timeout=90)
-    assert "1. vázlatpont" not in _preview_text(at) and "belülről nyílik" in _preview_text(at)
-    assert "a 2. vázlatpont 1. jelenetét nézi" in _html(at)
+    assert "belülről nyílik" in _preview_text(at) and "kopogni" not in _preview_text(at)
+    assert "a 2. kártya szövegét nézi" in _html(at)
 
 
-def test_grid_without_focus_asks_for_a_motif():
-    from cutting_table_data import add_motif
-
-    state, cid, refs = build_sermon()
-    add_motif(state, cid, name="kulcs")
-    at = _app(**state)
-    at.session_state["ct_view"] = "grid"
-    at = _open(at.run(timeout=90))
-    assert "Emelj ki egy motívumot" in _html(at) and _button(at, "ct_mentor_ask") is None
-    at.session_state["_ct_grid_motif"] = refs["motif"]
-    at = at.run(timeout=90)
+def test_overview_reads_the_arc_until_a_motif_is_highlighted():
+    state, _cid, refs = build_sermon()
+    at = _open(_show(_app(**state), "arc", refs))
+    assert "a teljes beszéd ívét nézi" in _html(at) and "motívum útját" not in _html(at)
+    at = _show(at, "grid", refs)
     assert "„kapu” motívum útját" in _html(at)
 
 

@@ -1,0 +1,544 @@
+# Vágóasztal ötletmotor — mintapéldák.
+#
+# Mindegyik a Textus saját, elképzelt példája (nem a könyvből való, és nem
+# megtörtént eset). `temak`: a szólista mely szavaihoz illik legjobban.
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["kegyelem"]
+szoveg = "A pénztárnál kiderül, hogy kevés a pénze. Mire elkezdené visszarakni a kenyeret, a mögötte álló már kifizette."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["hit"]
+szoveg = "A gyerek a medence szélén áll. Az apja a vízben kitárja a karját. A gyerek nem a víz mélységét ismeri, hanem azt, aki hívja."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["ítélet"]
+szoveg = "Az orvos leül a beteg mellé, és kimondja, mi a baj. Nehéz mondat. De eddig nem lehetett elkezdeni a kezelést."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["igazság", "bűn"]
+szoveg = "A kisfiú a törött vázát a szekrény mögé tolja. Este az anyja leül mellé: „Tudom. Gyere, szedjük össze együtt.”"
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["szenvedés", "hiány"]
+szoveg = "A kórházi folyosón ketten ülnek egymás mellett. Az egyik nem tud mit mondani. Hajnalig ott marad."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["szeretet"]
+szoveg = "A férfi minden este két csésze teát készít. A felesége hónapok óta nem tud felkelni, ezért ő viszi be hozzá a másodikat, és mellette issza meg a sajátját."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["közösség", "szolgálat"]
+szoveg = "A társasházban elromlott a lift. A harmadikon lakó két szatyrot visz fel: a sajátját, és azt, amelyik az ötödikre való."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["szolgálat"]
+szoveg = "Az ünnepi ebéd után mindenki a teraszon beszélget. A konyhából csak a víz hangja hallatszik. Valaki már mosogat."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["öröm"]
+szoveg = "A vizsga után az első hívás annak szól, akivel együtt izgultunk. Mire felveszi, már a hangunkból tudja."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["megbocsátás", "békesség"]
+szoveg = "A két testvér évek óta külön járt haza. Vasárnap az egyik felhívta a másikat. „Édesanyánkhoz indulok. Érted menjek?”"
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["imádság", "félelem"]
+szoveg = "Éjjel kettőkor az anya a lázas gyerek ágya mellett ül. Nem talál szép mondatokat. A gyerek nevét ismétli, és közben Istenhez beszél."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["remény"]
+szoveg = "Februárban a nagymama a fagyos kertben egy csupasz földdarabra mutat. „Itt lesznek a tulipánok” – mondja az unokájának."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["elhívás"]
+szoveg = "A focipályán két csapat választ. Az utolsó gyerek már a cipőjét nézi, amikor meghallja a nevét."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["félelem"]
+szoveg = "Dörög az ég, a gyerek átszalad a szülei szobájába. Odakint semmi sem változott. De most már fogja valaki a kezét."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["várakozás"]
+szoveg = "A vonaton ülő az óráját figyeli. Odahaza valaki már másodszor melegíti meg a vacsoráját. Kettejük közül most kinek a várakozásáról beszélünk?"
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["gazdagság"]
+szoveg = "A költözés harmadik napján még minden dobozban van. A család a földön ül, egy tálból vacsorázik, és valaki megkérdezi: mi is van a többi dobozban?"
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["születés", "teremtés"]
+szoveg = "A telefonra megérkezik egy kisbaba fényképe. Néhány másodperc múlva ott a szöveg is: „Édesapám, nagytata lettél!” Most ugyanazon a képen már az unokáját látja."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["hála"]
+szoveg = "A műtét után megkapja az első pohár vizet. Máskor észre sem venné. Most két kézzel fogja."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["gyógyulás"]
+szoveg = "Hónapokig mankóval járt le a postaládáig. Ma a lépcső aljánál veszi észre, hogy a mankó odafönt maradt."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["gondviselés"]
+szoveg = "A gyerek a hátsó ülésről egész úton a tájat nézi. Egyszer sem kérdezi meg, tudja-e az apja, merre kell menni."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["gyengeség"]
+szoveg = "A negyediken a mentős megáll, és leteszi a táskát. A társa szó nélkül fölveszi, és együtt mennek tovább."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["békesség"]
+szoveg = "Két szomszéd évek óta a kerítésen vitatkozik. Egy reggel az egyik átszól: „Kérsz a barackból?”"
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["szabadság", "törvény"]
+szoveg = "Kifizette az utolsó részletet. Otthon leveszi a hűtőajtóról a csekket, és nem tudja, mit tegyen a helyére."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["feltámadás", "halál"]
+szoveg = "Az özvegy a régi naptárt lapozza. Húsvét vasárnapját még a férje karikázta be, piros tollal."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["törvény"]
+szoveg = "A hegyi ösvényen eleinte útban van a korlát. Amikor leszáll a köd, mindenki azt keresi a kezével."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["bölcsesség"]
+szoveg = "A fiatal asztalos már vágná a deszkát. Az öreg csak annyit mond: „Mérd meg még egyszer.”"
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["megtérés"]
+szoveg = "A navigáció harmadszor mondja: „Forduljon vissza!” A sofőr eddig azt hitte, a gép tévedett."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["szentlélek"]
+szoveg = "A vitorlás délelőtt óta a tó közepén áll. A legénység szelet nem tud csinálni. A vitorlát viszont fel tudja húzni."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["dicsőség", "teremtés"]
+szoveg = "A kilátón mindenki a telefonját veszi elő. Valaki elteszi a magáét, és csak néz."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["újdonság", "élet"]
+szoveg = "A leégett domboldalon tavaszra zöldell valami. A kirándulók lehajolnak, hogy megnézzék közelről."
+
+[[pelda]]
+modszer = "parhuzam"
+temak = ["gyász"]
+szoveg = "A szomszéd minden reggel megkocogtatta az ablakot, amikor a boltba indult. Már egy éve nem kopogtat. Nyolc órakor az asszony mégis odanéz."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["kenyér", "asztal", "bor", "pohár", "közösség", "általános"]
+szoveg = "A vendég már a kapunál jár, amikor a házigazda utoléri, és a kezébe nyom egy darab kenyeret az útra."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["halál", "gyász", "sír", "hiány"]
+szoveg = "A temetésről hazaérnek. Az előszobában ott áll a papucsa, ahogyan utoljára levette."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["szeretet", "gyermek", "bárány", "juh", "általános"]
+szoveg = "Az autó már befordult a sarkon, de a gyerek még mindig integet az apjának."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["kő", "szikla", "fal", "ház", "kapu", "ajtó"]
+szoveg = "A régi ház küszöbe középen mélyebb, mint a két szélén. Négy nemzedék lépett rajta át."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["kereszt", "szenvedés", "seb", "bilincs"]
+szoveg = "A műhelyben az apa keze tele van régi vágásokkal. A fia mindegyikről tudja, melyik munkánál szerezte."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["ruha", "saru", "korona", "gyűrű"]
+szoveg = "Az állásinterjúra a bátyja kabátját kapta kölcsön. Az ujja kicsit hosszú. Mégis egyenesebben áll benne."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["lámpás", "tükör", "víz", "kút", "olaj"]
+szoveg = "Az áramszünetben valaki gyertyát tesz az ablakba. A lépcsőházban először erre a fényre indulnak el."
+
+[[pelda]]
+modszer = "nezopont"
+temak = ["szolgálat", "gondviselés", "szegény", "özvegy", "szolga", "általános"]
+szoveg = "Aki elvitte a szatyrot, azt meséli, hogy öt perc alatt megjárta az utat. Aki az ajtajában megtalálta, azt meséli, hogy valaki gondolt rá."
+
+[[pelda]]
+modszer = "nezopont"
+temak = ["hazatérés", "várakozás", "apa", "gyermek"]
+szoveg = "A buszról leszálló fiú csak a megállót látja. A nagymamája az ablakból már a dombtetőn felismerte a buszt."
+
+[[pelda]]
+modszer = "nezopont"
+temak = ["öröm", "asztal", "bor", "evés"]
+szoveg = "A lakodalomban mindenki az ifjú párt nézi. A pincér azt figyeli, kinek ürült ki a pohara."
+
+[[pelda]]
+modszer = "nezopont"
+temak = ["ítélet", "bűn", "igazság", "király"]
+szoveg = "A tárgyalóteremben mindenki a vádlottat nézi. A hátsó sorban az édesanyja ül."
+
+[[pelda]]
+modszer = "nezopont"
+temak = ["gyógyulás", "beteg", "vak", "általános"]
+szoveg = "Az orvos azt mondja: holnap hazamehet. A szomszéd ágyon fekvő is hallja."
+
+[[pelda]]
+modszer = "hallhato"
+temak = ["hiány", "öröm", "megérkezés", "hallás", "hang", "általános"]
+szoveg = "Három hete egyedül vacsorázik. Ma, ahogy leteszi a kanalat, meghallja, hogy kulcs fordul a zárban."
+
+[[pelda]]
+modszer = "hallhato"
+temak = ["gyász", "halál", "sírás"]
+szoveg = "A gyászolók már hazamentek. A konyhában most lehet először hallani az óra ketyegését."
+
+[[pelda]]
+modszer = "hallhato"
+temak = ["kiáltás", "félelem", "imádság", "kopogás"]
+szoveg = "A játszótéren tíz gyerek kiabál egyszerre. Egy anya fölkapja a fejét: az az egy az övé."
+
+[[pelda]]
+modszer = "hallhato"
+temak = ["éneklés", "hála", "hangszer", "nevetés"]
+szoveg = "A próbán valaki elkezdi halkan a dallamot. A második sornál már a folyosóról is énekelnek."
+
+[[pelda]]
+modszer = "hallhato"
+temak = ["szél", "zúgás", "szentlélek"]
+szoveg = "Előbb csak a redőny zörren meg. Aztán az udvaron végigszalad egy papírlap. A szelet még senki sem látta."
+
+[[pelda]]
+modszer = "erintes"
+temak = ["kéz", "megérintés", "gyengeség", "gyógyulás", "beteg", "általános"]
+szoveg = "A rendelőben az idős ember átadja a sorszámát a fiának. Amikor szólítják, a fia a kezét nyújtja neki."
+
+[[pelda]]
+modszer = "erintes"
+temak = ["ölelés", "csók", "megbocsátás", "öröm"]
+szoveg = "A pályaudvaron még keresi a mondatot, amellyel kezdeni akarta. A másik addigra már átölelte."
+
+[[pelda]]
+modszer = "erintes"
+temak = ["láb", "arc", "könny", "kenet", "szolgálat"]
+szoveg = "Az ápoló langyos vizet hoz, és leguggol az ágy mellé. Először a fáradt lábat mossa meg."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["gyermek", "anya", "ajtó", "szolgálat", "gyengeség"]
+szoveg = "Reggel a lány az anyja kezébe adja a lakáskulcsot. Estére az anya maga nyit ajtót a lányának."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["szeretet", "gyász", "asztal", "általános"]
+szoveg = "Az esküvőn fehér abrosz volt az asztalon. Ötven év múlva ugyanezt terítik le, amikor már csak az egyikük ül mellette."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["kegyelem", "hit", "kiáltás", "elhívás"]
+szoveg = "Az első napon ezt hallja: „Gyere be.” Évekkel később ő áll az ajtóban, és ugyanezt mondja valakinek."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["várakozás", "kegyelem", "ítélet", "igazság"]
+szoveg = "A sorban állás jól érzékelteti, milyen nehéz várni. Ha sorszámot is adsz a kegyelemhez, már azt sugallod, hogy mindenkinek jár, aki kivárja a sorát."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["hit", "remény", "gondviselés"]
+szoveg = "A hídról szóló kép addig segít, amíg azt mutatja: rá kell lépni. Ha már a teherbírását számolgatjuk, a hidat nézzük, és nem azt, aki a túloldalon vár."
+
+[[pelda]]
+modszer = "kerdes"
+temak = ["bűn", "megtérés", "ítélet", "általános"]
+szoveg = "Hajnalban ér haza. Egyetlen kérdést kap: „Hol voltál?” A választ mindketten tudják."
+
+[[pelda]]
+modszer = "kerdes"
+temak = ["hiány", "gyengeség", "gondviselés", "félelem", "gyógyulás"]
+szoveg = "Az orvos a végén megkérdezi: „Van valaki, aki hazavigye?” A beteg erre nem tud rögtön felelni."
+
+[[pelda]]
+modszer = "kerdes"
+temak = ["hit", "elhívás", "szeretet", "általános"]
+szoveg = "„Jössz?” – kérdezi az ajtóból. A másik még a kabátját nézi a fogason."
+
+[[pelda]]
+modszer = "megszolitas"
+temak = ["elhívás", "kegyelem", "szeretet"]
+szoveg = "Egy pályaudvaron sok mindent bemondanak. De mi történik velünk, amikor egyszer csak a saját nevünket halljuk?"
+
+[[pelda]]
+modszer = "kimerevites"
+temak = ["indulás", "várakozás", "hiány", "gyász"]
+szoveg = "A vonat már mozog. A peronon álló három lépést megy vele, és közben fogja a leeresztett ablak szélét. Itt álljunk meg."
+
+[[pelda]]
+modszer = "kimerevites"
+temak = ["félelem", "megérkezés", "gyógyulás", "fölállás", "beteg", "általános"]
+szoveg = "Nyílik a műtő ajtaja. A család feláll. Még senki sem szólalt meg."
+
+[[pelda]]
+modszer = "kimerevites"
+temak = ["hit", "elengedés", "gondviselés", "gyermek"]
+szoveg = "Az apa elengedi a biciklit. A gyerek még azt hiszi, hogy fogják."
+
+[[pelda]]
+modszer = "kimerevites"
+temak = ["hazatérés", "ölelés", "futás", "megbocsátás", "leborulás"]
+szoveg = "Az egyik még a kapuban áll, táskával a vállán. A másik már leejtette a kerti szerszámot."
+
+[[pelda]]
+modszer = "lathato"
+temak = ["hiány", "asztal", "várakozás", "közösség", "általános"]
+szoveg = "A fényképen egy üres szék látszik. Azt, hogy kinek tartják fenn, már el kell mondani."
+
+[[pelda]]
+modszer = "lathato"
+temak = ["kegyelem", "szolgálat", "gyengeség", "iga", "kereszt"]
+szoveg = "A mérleg megmutatja, hány kiló a csomag. Azt nem mutatja meg, hogy valaki már egy órája viszi helyetted."
+
+[[pelda]]
+modszer = "lathato"
+temak = ["szeretet", "levél", "könyv", "öröm", "elhívás", "általános"]
+szoveg = "A borítékon egy cím van és egy bélyeg. De aki kézbe veszi, a betűkről már tudja, hogy az anyja írta."
+
+[[pelda]]
+modszer = "felismeres"
+temak = ["szeretet", "gondviselés", "közösség", "gazdagság", "általános"]
+szoveg = "A kisfiú két szendvicset kér az iskolába. A másodikat minden nagyszünetben ugyanannak a fiúnak adja oda."
+
+[[pelda]]
+modszer = "felismeres"
+temak = ["hiány", "kegyelem", "gyász", "imádság"]
+szoveg = "Az idős asszony húsz perce mesél a telefonba. A végén megköszöni, hogy felhívták. A vonal másik végén egy idegen ül: téves számot hívott, és nem tette le."
+
+[[pelda]]
+modszer = "felismeres"
+temak = ["bűn", "ítélet", "igazság", "bölcsesség"]
+szoveg = "A megbeszélésen hosszan sorolja, ki miért hibázott. Az utolsó dián a saját aláírása van a jóváhagyáson."
+
+[[pelda]]
+modszer = "ellentet"
+temak = ["kegyelem", "megbocsátás", "ítélet", "bűn"]
+szoveg = "Az egyik azt kérdezi: „Miért késtél?” A másik azt: „Ettél már?”"
+
+[[pelda]]
+modszer = "ellentet"
+temak = ["közösség", "szeretet", "törvény", "szabadság"]
+szoveg = "Az egyik ajtón ez áll: „Csak bejelentkezéssel.” A másik résnyire nyitva van, és kiszűrődik rajta a fény."
+
+[[pelda]]
+modszer = "ellentet"
+temak = ["félelem", "hit", "gyengeség", "remény", "imádság", "általános"]
+szoveg = "Az egyik kéz a zsebben szorul ökölbe. A másik már nyitva van, hogy megfogjanak benne valamit."
+
+[[pelda]]
+modszer = "sajat_kep"
+temak = []
+szoveg = "Amikor belépsz az ajtón, a házigazda odahúz még egy széket az asztalhoz."
+
+[[pelda]]
+modszer = "vazlat_irany"
+temak = []
+szoveg = "„A gondoskodásról” helyett: a szomszéd reggel is ellapátolja a havat a másik kapuja elől, mielőtt munkába indul."
+
+[[pelda]]
+modszer = "jelzo"
+temak = []
+szoveg = "„Meghatóan búcsúztak” helyett: az autó már befordult a sarkon, de a gyerek még mindig integet."
+
+[[pelda]]
+modszer = "szunet"
+temak = []
+szoveg = "A szomszéd egész délelőtt a kapuban állt, mert várta a postást. A postás végül üres kézzel fordult be az utcába."
+
+[[pelda]]
+modszer = "vetites"
+temak = []
+szoveg = "A fényképen hatan ülnek az asztalnál. Előttük hét tányér van."
+
+[[pelda]]
+modszer = "altalanos"
+temak = []
+szoveg = "A kolléga hétfőn is elkésik. Valaki már az óráját nézi. A mellette ülő felveszi a telefont, és megkérdezi tőle, hogy minden rendben van-e."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["csónak", "félelem", "hit"]
+szoveg = "A kompon viharba kerülnek. Az utasok egy idő után már nem a hullámokat nézik, hanem a kapitány arcát."
+
+[[pelda]]
+modszer = "reszlet"
+temak = ["levél", "könyv", "szőlő", "fa", "gyümölcs", "mag"]
+szoveg = "A nagyapa kertjében az almafán még ott a drót, amellyel az első ágat kikötötte. A fa azóta körbenőtte."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["szárny"]
+szoveg = "A sas nem csapkod egész nap: kitárja a szárnyát, és a levegő emeli. Ennyi elég a képből. A tolláról és a fészkéről már nem kell beszélned."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["általános"]
+szoveg = "Ha azt mondod valakiről, hogy erős, mint a tölgy, még nem látjuk őt. Mondd el, melyik viharban állt meg."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["mosás", "víz", "szolgálat", "láb", "ruha"]
+szoveg = "Gyerekkorában az anyja kötötte be a cipőjét. Most ő guggol le az anyja elé, és ugyanazt a masnit köti."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["csónak", "félelem", "vándorlás", "indulás", "hazatérés", "keresés"]
+szoveg = "Induláskor a kulcs a zsebében van. Útközben többször is megtapintja. Este ugyanaz a kulcs nyitja az ajtót."
+
+[[pelda]]
+modszer = "felszolitas"
+temak = ["öröm", "hála", "imádság", "általános"]
+szoveg = "„Adjatok hálát!” Kedd este van, a mosogatónál áll. A tányérok között egyszer csak eszébe jut egy név, és kimondja."
+
+[[pelda]]
+modszer = "felszolitas"
+temak = ["szeretet", "közösség", "szolgálat", "megbocsátás", "békesség"]
+szoveg = "„Szeressétek egymást!” Hétfő reggel az irodában két bögrét vesz le a polcról, és az egyiket annak viszi, akivel pénteken összeszólalkozott."
+
+[[pelda]]
+modszer = "felszolitas"
+temak = ["félelem", "hit", "bölcsesség", "gondviselés", "remény"]
+szoveg = "„Ne félj!” A vizsgáló előtt ül, kezében a behívóval. Mielőtt feláll, egyszer mélyen kifújja a levegőt, és bemegy."
+
+[[pelda]]
+modszer = "felszolitas"
+temak = ["elhívás", "megtérés", "törvény", "gazdagság", "szegény"]
+szoveg = "„Add oda!” A garázsban ott áll a kinőtt bicikli. Szombaton felpumpálja a kerekét, és átviszi a harmadik szomszédhoz."
+
+[[pelda]]
+modszer = "hallhato"
+temak = ["csend", "remény", "hit", "szeretet", "kegyelem", "gondviselés"]
+szoveg = "Hajnalban még sima a tó. Az evező egyszer megcsobban. Aztán olyan csend lesz, hogy az ember a saját lélegzetét is hallja."
+
+[[pelda]]
+modszer = "nezopont"
+temak = ["fogoly", "katona", "szabadság", "bilincs", "félelem"]
+szoveg = "A baleset helyszínén mindenki a mentősöket figyeli. Az útszélen ül egy férfi, akitől még senki sem kérdezte meg, jól van-e."
+
+[[pelda]]
+modszer = "nezopont"
+temak = ["anya", "asszony", "özvegy", "testvér", "gyász"]
+szoveg = "Ballagáskor a virágok mögött alig látni a diákot. A nagyanyja a tömeg szélén áll, és azt nézi, hogy végre begombolta a zakóját."
+
+[[pelda]]
+modszer = "kerdes"
+temak = ["szenvedés", "halál", "kiáltás", "sírás", "gyász"]
+szoveg = "A kisfiú a temető kapujában megkérdezi: „És most nagyapa hol van?” Az apja leguggol mellé, és egy ideig nem szól."
+
+[[pelda]]
+modszer = "kerdes"
+temak = ["teremtés"]
+szoveg = "„Te hol voltál, amikor ezt építettem?” – kérdezi a nagyapa az unokáját a ház előtt, és nevet. Az unoka számolni kezdi az éveket."
+
+[[pelda]]
+modszer = "felismeres"
+temak = ["remény", "hit", "gyengeség", "újdonság", "öröm"]
+szoveg = "Egész télen azt hitte, hogy kiszáradt a fa. Áprilisban már a fűrészt hozza, amikor a legalsó ágon meglát egy rügyet."
+
+[[pelda]]
+modszer = "felismeres"
+temak = ["halál", "feltámadás", "szeretet"]
+szoveg = "A sebész sorolja, mi minden mehetett volna rosszul. A család egyre lejjebb hajtja a fejét. Azután ennyit mond: „De felébredt.”"
+
+[[pelda]]
+modszer = "lathato"
+temak = ["félelem", "gyász", "halál", "gondviselés", "könny"]
+szoveg = "A kórházi felvételen egy kéz látszik a takarón, és rajta egy másik. Azt, hogy a másik egész éjjel ott volt, a képről nem lehet leolvasni."
+
+[[pelda]]
+modszer = "altalanos_nezopont"
+temak = []
+szoveg = "A születésnapi képen mindenki nevet. Aki a képet készítette, az nincs rajta."
+
+[[pelda]]
+modszer = "altalanos_keret"
+temak = []
+szoveg = "Az elején az asztalon ott a bontatlan boríték. A végén még mindig ott van, de már nyitva."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["gyermek", "hit", "kegyelem", "szegény"]
+szoveg = "Egy kisgyerek nem számolja ki, megérdemli-e a vacsorát: odaül az asztalhoz. A képnek ez az egy pontja világít. Hogy a gyerek néha hisztizik, az most nem ide tartozik."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["öröm", "szabadság", "gyógyulás", "élet"]
+szoveg = "Ahogyan az utolsó csengetés után a gyerekek kirohannak az udvarra: ebben a képben a lendület a fontos. Azt már ne magyarázd, mi a csengő és ki a tanár."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["ítélet", "igazság", "törvény", "bölcsesség", "tükör"]
+szoveg = "A tükör megmutatja, hogy folt van az arcodon. Lemosni nem tudja. Ha ezt az egyet kimondtad, a tükröt már el is teheted."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["általános"]
+szoveg = "„Olyan volt, mint amikor reggel felhúzzák a redőnyt.” Ez egyetlen mondat, és elég. A következő már magáról az igéről szóljon."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["törvény", "bölcsesség", "könyv", "levél", "ítélet", "általános"]
+szoveg = "Az első oldalon az apja írása: „Vigyázz rá!” Húsz év múlva ő ír a könyvbe, és ugyanezt a két szót írja a fiának."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["öröm", "éneklés", "hála", "imádság", "remény", "általános"]
+szoveg = "Este az ágy szélén az anyja énekelte neki ezt a dalt. Most ő dúdolja a kórházi ágy mellett, és az anyja szája mozog hozzá."
+
+[[pelda]]
+modszer = "motivum"
+temak = ["halál", "feltámadás", "élet", "újdonság", "fa", "mag"]
+szoveg = "Ősszel egy marék magot tesz a kabátzsebébe, és megfeledkezik róla. Tavasszal ugyanabba a zsebbe nyúl bele, már a kertben."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["víz", "igazság", "törvény"]
+szoveg = "Olvadáskor a patak elindul, és nem áll meg a kerítésnél. Ebben a képben a lendület számít. Azt már ne keresd, mit jelent a meder és mit a kerítés."
+
+[[pelda]]
+modszer = "hasonlat"
+temak = ["gyengeség", "remény", "várakozás", "hiány"]
+szoveg = "„Olyan fáradt volt, mint aki cipőben alszik el.” Egyetlen részlet megmutatja az egész napot. Többet nem kell hozzátenned."

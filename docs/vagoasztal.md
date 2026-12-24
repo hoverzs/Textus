@@ -9,61 +9,86 @@ Opcionális főfül a sorrendben: Textusműhely → Igehirdetési műhely → **
 | `cutting_table_data.py` | Tartós adatmodell (Streamlit nélkül): normalizálás, munkapéldány készítése, aktív példány |
 | `cutting_table_source.py` | A forrásvázlat csak olvasó pillanatképe, forráslenyomat, változásjelzés |
 | `cutting_table_ui.py` | A fül felülete (`render_cutting_table_shell`), projektváltáskori resync, nézetválasztó, korlátfigyelmeztetés |
-| `cutting_table_views.py` | Vázlatpont-kártyák (navigáció) és a négy nézet: Jelenetek, Történetív, Képrács, Halláspróba |
+| `cutting_table_ideas.py` | Ötletmotor: tiszta Python, felület, hálózat és MI nélkül |
+| `cutting_table_idea_ui.py` | Az ötletdoboz: a projekt meglévő anyagának összegyűjtése és a megjelenítés |
+| `cutting_table_relations.py` | Kapcsolatok a versek között: ismétlés, mozdulatsor, ellentét, kérdéssor (tiszta Python) |
+| `cutting_table_helper.py` | Beszélgetés az MI-vel: kérés, prompt, a válasz tagolása, idézetjelölés |
+| `cutting_table_helper_ui.py`, `cutting_table_helper_demo.py` | A beszélgetőmező az ötletdobozban; mintaválaszok a helyi bemutatóhoz |
+| `idea_library/` | Módszerkártyák (a helyi ötletek és az MI közös alapja), helyi tanácsok, mintapéldák, szólista, az MI utasítása |
+| `cutting_table_views.py` | A kártyák sora és a három nézet: Szerkesztés, Áttekintés, Halláspróba |
 | `cutting_table_style.py` | Stílus (a `--tx-*` tokenekkel) és a csak olvasó HTML-részek: kártyatartalom, arányos sáv, dramaturgiai görbe, idővonal, rács, motívumút, olvasónézet |
 
-Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új munka”), `workspace_data.py` (projektmentés, JSON-export, ujjlenyomat) és `workshop_nav_ui.py` (2 × 2 mobilrács négy nézetnél).
+Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új munka”), `workspace_data.py` (projektmentés, JSON-export, ujjlenyomat) és `workshop_nav_ui.py`.
 
 ## Alapszabályok
 
-- **Mellékhatásmentes belépés.** A fül megnyitása nem ír a projektbe, nem fogad el javaslatot és nem hív MI-t. A shell csak a mentor élő módjához kap hívófüggvényt (`mentor_generate_fn`), amelyet kizárólag a „Kérdezem” gomb használ. Írás csak gombnyomásra történik.
+- **Mellékhatásmentes belépés.** A fül megnyitása nem ír a projektbe, nem fogad el javaslatot és nem hív MI-t. A shell csak a mentor élő módjához kap hívófüggvényt (`mentor_generate_fn`), amelyet kizárólag a „Kérdezem” gomb használ. A kártyák mentés nélkül készülnek el, és az első módosításkor íródnak a projektbe, ugyanazokkal az azonosítókkal.
 - **Forrásrétegek.** Hétpontos modellnél a kitöltött ív-kártyák (`points`) és a kanonikus kidolgozott vázlat (`developed`) a két réteg. Rugalmas modellnél a pontok és az elfogadott kidolgozott vázlat. Függő javaslatból nem készül munkapéldány.
-- **Rétegválasztás.** Választani csak akkor kell, ha két réteg is van. Az alapértelmezett a friss kidolgozott vázlat, egyébként a vázlatpontok.
+- **Rétegválasztás.** A lap alján, és csak akkor, ha két réteg is van. Az alapértelmezett a friss kidolgozott vázlat, egyébként a vázlatpontok.
 - **Egyirányú másolat.** A forrás változása nem írja át a munkapéldányt. A fül jelzi a változást és megmutatja az eltérést. Új példány csak gombnyomásra készül, a régi megmarad. Legfeljebb 10 példány tárolható.
 - **Saját azonosítók.** Minden másolt objektum belső azonosítót kap. A forrás kulcsa (`source_key`) csak hivatkozás, ismétlődésnél `#2` utótaggal.
 - **Mentési korlátok.** A projektmentés szűrője 200 listaelem / 200 kulcs / 12 szint felett szó nélkül vág, és eldobja a tiltott részletet tartalmazó kulcsokat (pl. `token`). Ezért a modell lapos és listás, a korlátokat (`MAX_*`) pedig maga az adatmodell érvényesíti.
 - **Régi projektek.** A `normalize_cutting_table(None)` eredménye determinisztikus, így a mezőt nem ismerő projekt sem jelez hamis módosítást.
 - **Visszaállás régebbi telepítésre** elveszítheti a munkapéldányokat. A régi engedélyezőlista eldobja a `cutting_table` kulcsot, és a következő mentés felülírja a projektet.
+- **Visszaállás a 2026-12-23-i változatra** nem jár adatvesztéssel, mert nincs új tárolt mező: az „Amit szeretnék elmondani” szövege a forráspillanatkép `thought:<kártya>` kulcsú sorában él. Az a változat a forráslistát 40 bejegyzésnél levágja, ezért a többlet a lista végén, `packed:` kulcsú bejegyzésekbe csomagolva áll (`_pack`, `_unpack`). A régi változat ezt nem mutatja, de mentéskor megőrzi. Teszt: `tests/test_cutting_table_rollback.py`.
 
 ## Fázisok
 
 1. **Elkészült:** új fül, belépés, menthető munkapéldány, változásjelzés.
-2. **Elkészült:** szerkesztőfelület négy nézettel, majd a 2.5-ös vizuális és homiletikai finomítás (lásd lent).
+2. **Elkészült:** szerkesztőfelület négy nézettel, majd vizuális és homiletikai finomítás; felületét a 4. pont váltotta fel.
 3. **Elkészült:** védett átadás az Íróasztalra, külön előnézet nélkül (lásd lent).
+4. **Elkészült (egyszerűsítés, 1. szakasz):** ötletdoboz, kétmezős kártya, három nézet.
+5. **Elkészült helyben (2. szakasz):** kapcsolatkereső ötletmotor, „Előző” gomb, elhagyható mintapélda, beszélgetés az MI-vel, mintaválaszokkal. A 12 üzenetes élő próba 2026. december 24-én lefutott. Élő módban a mező egyelőre csak a tulajdonos hitelesített fiókjában jelenik meg (`is_owner_account`); `HELPER_LIVE_READY = True` nyitná meg minden bejelentkezett felhasználónak.
+6. **Kiadás előtt kötelező:** a beszélgetés bekapcsolásának külön jóváhagyása. A visszaállításkor lehetséges adatvesztés (40-nél több vázlatpont és saját gondolat együtt) megszűnt.
 
-## A 2. fázis szerkesztőfelülete
+## Ötletdoboz
 
-- **Egy adat, három nézet.** A Jelenetek, a Történetív és a Képrács ugyanazokat a rekordokat olvassa és írja (`scenes`, `segments`, `motifs`, `occurrences`). Egy motívum-előfordulás például a jelenetkártyán és a rácsban is szerkeszthető, és mindkét helyen ugyanazt a rekordot módosítja.
-- **Áttekintés.** Mind a négy nézet fölött a teljes beszéd látszik (a 2.5. fázistól kártyasorként, lásd lent).
-- **Jelenetkártya.** Az alapnézet egyszerű: munkacím és „Így mondanám el” mezők. A többi rész külön, egymástól függetlenül nyitható (lásd a 2.5. fázist).
-- **Háttéranyag.** Helyben, csak olvashatóan jelenik meg a vázlatpont kidolgozott támaszaiból (`source_key` alapján), a textus fő gondolatából, a jóváhagyott felismerésekből, az Íróasztal-kivonatokból és a vázlatkosárból. A munkapéldányba semmi nem másolódik át.
-- **Történetív.** A szószám szerint arányos sáv mutatja a Fordulat és az Örömhír helyét. Alatta függőleges idővonal fut a jelenetekkel és a megjelölt mondatokkal. A jelölések a lenyílóban állíthatók; ugyanaz a részlet lehet mindkettő.
-- **Képrács.** A sorok a motívumok, az oszlopok a vázlatpontok. Mobilon a táblázat helyett motívumonként függőleges út jelenik meg. (A jelzéseket a 2.5. fázis pontosította.)
-- **Halláspróba.** Tiszta, serif olvasónézet munkacímek és belső jegyzetek nélkül, az egész beszédre vagy egy jelenetre. A képi mondatok átmenetileg elrejthetők (lásd a 2.5. fázist); az adat nem változik, és a nézet elhagyásakor minden alaphelyzetbe áll. A még el nem mentett próbajegyzet piszkozata nézetváltáskor is megmarad (csak a munkamenetben). A saját benyomás és a hallgatói visszajelzés külön mezőben menthető.
-- **Nincs kényszer.** Minden mező és jelölés elhagyható. A kép nélküli, érvelő beszéd is teljes, és nincs kötelező kitöltési sorrend.
-- **Mentési mód.** Minden mező `on_change`-re azonnal a tartós adatba ír, és minden kirajzoláskor onnan töltődik, így nézet- vagy fülváltáskor sem vész el szöveg. A tartalommal bíró elem törlése kétlépcsős megerősítést kér.
-- **Korlátok, csendes vágás nélkül.** A szöveghossz legfeljebb 200 karakter (cím), 4000 karakter (részlet) vagy 2000 karakter (jegyzet) lehet: a mezők `max_chars`-szal jelzik, a műveletek pedig a hosszabb bemenetet elutasítják (`CuttingTableLimitError`). A darabszám-korlátoknál a „hozzáadás” gomb letiltva, magyarázattal jelenik meg. 80% fölött figyelmeztetés jelenik meg; a munkapéldány tárhelyének ajánlott felső határa 600 kB. A korlátig töltött munkapéldány a projektmentés szűrőjén változatlanul megy át, ezt teszt ellenőrzi.
+A fül legtetején áll (a Halláspróbában nem), és kártya vagy vázlat nélkül is azonnal ad ötletet. Nem kér adatot, nem hív MI-t, és semmit nem ír a projektbe; a lapozás állása munkamenet-kulcs (`_ct_ideas`: kártyánként a mutatott ötletek sora, ezen lép az „Előző”).
 
-## A 2.5. fázis finomításai
+- **Miből dolgozik:** betöltött igeszöveg, fő gondolat, jóváhagyott felismerések, elfogadott képek, a vázlat illusztrációs iránya, valamint a kiválasztott kártya gondolata, szövege és igehelye. A saját jegyzetet nem olvassa. Más igehelyhez tartozó szöveget nem használ.
+- **Mit ad:** konkrét kapaszkodót (versszám és rövid részlet), rövid, kérdező tanácsot a talált szóra szabva, és csak akkor mintapéldát (összecsukva), ha a témája egyezik a találattal. A tanács önmagában is használható.
+- **Több irány egy módszeren belül.** Egy módszernek több tanácsa van (`tanacs = [...]`): nézőpont, történetkezdet, hétköznapi párhuzam, nyitott kérdés. A program az igehely és a találat szerint választ, a lelkész szövegétől függetlenül, ezért a látható tanács írás közben nem cserélődik.
+- **Képzelet és ige.** Ha a tanács bibliai jelenetbe képzel bele valamit (`elkepzelt = true`), a doboz kiírja, hogy ez a bibliai szövegben nincs benne.
+- **Kevés kép a szakaszban** (`_Reader.few_images`): ha nem jelenet, nincs hasonlata, és versenként 0,2-nél kevesebb a felismert látható dolog, a program ezt megmondja, és a gondolat tétjére, hallgatójára és megmaradó mondatára kérdez. Ilyenkor módszerenként egy ötlet van, és kimarad a „Látható és láthatatlan”, valamint az egyszer említett fogalomhoz keresett párhuzam.
+- **Eredet.** Minden módszer egy módszerkártyára hivatkozik (`modszerkartyak.toml`: szabály, határ, forrás). `forras = "konyv"`: Mitchell Képszerű beszéd című könyvének feldolgozott részleteire épülő módszer, oldalszámmal. `forras = "textus"`: önálló módszer. A mintapéldák mind a Textus saját, elképzelt példái. A felület mindkettőt kiírja.
+- **Kapcsolatok az első helyen:** elmaradó vagy megváltozó folytatás, visszatérő mondat, mozdulatsor, egy tárgy útja, ellentétpár, kérdéssor, kimondott szó és hatása, hiány, Istenhez fordulás (csak zsoltárban és siralmakban). Ez megfigyelés, nem magyarázat: az okát nem állítja. A lelkész gondolatához is keres láthatót az igében (`[latszik]` a szólistában).
+- **A zsoltár felirata nem ötletforrás.** A „karmesternek”, „Dávid zsoltára” típusú mondatokat és a felettük álló szakaszcímet a kereső átugorja; a megjelenített igeszöveg és a versszámozás nem változik. Ha a szakasz ugyanazzal a mondattal nyílik és zárul, azt keretként mutatja; ha a visszatérő mondatot mindkétszer bevezetés előzi meg, azt is idézi.
+- **Mi van már a kártyán** (`cutting_table_draft.py`): szó szerint kétszer szereplő rész, már kimondott visszatérő mondat, záró kérdés. Ha a szöveg az ötlet versének mozzanataira utal, a tanács megmutatja, mi következik utána az igében. Csak az ige sorrendjéről állít valamit, a lelkész szövegéről nem, ezért nem kell eldöntenie, ki cselekszik, és milyen sorrendben. Nem minősít, nem töröl, nem ír át. Ezek a tanácsok `[modszer.helyzet.*]` alatt állnak a `modszerek.toml`-ban.
+- **Hogyan talál szavakat:** a szólista ragozott alakokat ismer fel (`kenyer*` kezdet, `bor` pontos alak, `-xyz*` kivétel), a többi módszer a mondat szerkezetére épül (kérdés, „De…”, „nem…, hanem…”, „mint a…”, felszólítás). Az igét nem értelmezi.
+- **Teológiai korlátok:** Isten és Jézus sosem választható nézőpont; a tiltásból nem lesz felszólítás; elbeszélésben a szereplőnek szóló parancs nem lesz a hallgató feladata; erőszakos mozdulat mellé nem kerül gondoskodó érintés.
+- **Sorrend:** előbb a kidolgozott, igehelyhez kötött ötletek (csak ha a jelszavaik a betöltött versekben vannak), aztán módszerenként egy, majd még egy találat. Azonos bemenetre azonos a sor. A kiválasztott kártya szavai és versei előrébb hoznak egy találatot. A kártyára először beírt gondolat vagy szöveg egyszer a leginkább kapcsolódó ötletre váltja a magától adott kezdőötletet (`starter`); ha a lelkész már lapozott vagy üzenetet küldött, nem. Későbbi szerkesztéskor a látható ötlet nem cserélődik ki, akkor sem, ha az a mondat változik, amelyre épül: ezt felirat jelzi.
+- **Bővítés:** új példa a `peldak.toml`-ba, új szó a `szolista.toml`-ba kerül; kódot csak új módszerhez kell írni.
 
-- **Kártyanavigáció.** A vázlatpontok kártyái egyben a navigáció: kattintásra (vagy Tab + Enter) a vázlatpont jelenetei nyílnak meg; a korábbi, ismétlődő csempesoros választó megszűnt. A kártya opcionálisan mutatja az igehelyet, a kulcsmondatot és a fő motívumot (a „Kártyarészletek” kapcsolóval elrejthető), mindig mutatja a jelenetek és képek számát, a becsült időt és a Fordulat/Örömhír jelet. A kiválasztott kártya kiemelt kerettel és „Kiválasztva” jelzéssel jelenik meg. Ez a jelzés a gomb feliratának része, így képernyőolvasó is felolvassa. A fókuszált kártyának arany körvonala van. Mobilon a sor vízszintesen görgethető filmszalag: a következő kártya kilóg a képből, látható görgetősáv és „görgess oldalra” felirat jelzi a többit.
-- **Új, elhagyható mezők** (a `schema_version` marad 1; a régi adat alapértékkel töltődik):
-  - vázlatpont: `passage`, `key_sentence`, `main_motif_id`. A fő motívum azonosítóval hivatkozik, így az átnevezés mindenhol érvényesül. A motívum törlésekor, illetve betöltéskor az árva hivatkozás kiürül.
-  - jelenet: `tension` (0 = nincs megadva, egyébként 1–5), `role` és `role_custom`. A szerepek: Ráhangolás, Kérdésfelvetés, Feszültségteremtés, Kibontás, Elmélyülés, Szembesítés, Felismerés, Csúcspont, Feloldás, Alkalmazás, Kitekintés, Lezárás, Egyéni (saját megnevezéssel). Egyik sem kötelező, és mindkettő független a Fordulat/Örömhír jelöléstől.
-  - motívum-előfordulás: `development` (Elmélyül, Átértelmeződik, Beteljesedik — csak kézzel).
-- **Szétbontott jelenetszerkesztő.** A vázlatpont szintjén teljes szélességben az eredeti vázlat áll, mellette a „Vázlatpont adatai” (munkacím, igehely, kulcsmondat, fő motívum, sorrend) és a „Háttéranyag” lenyíló. A jelenetkártyán részletenként egy kis „Jelölések” panel nyílik: képi mondat, Fordulat, Örömhír, eredet, forráshely, jegyzet, mozgatás, törlés. A segítő kérdés, a „Nézőpont és érzékelés”, a „Dramaturgia” és a „Motívumok” külön nyílik, a feliratukon összefoglalóval. Ezek a lenyílók kulcsot kapnak, mert különben a felirat változásakor bezáródnának.
-- **Dramaturgiai görbe** (Történetív, alapból kikapcsolva). A sávval közös, szószám-arányos tengelyen csak a megadott feszültségértékek kapnak pontot. Két egymást követő megadott jelenet között folytonos vonal fut. Ha közöttük megadatlan jelenet van, csak halvány pontozott összekötés látszik. A megadatlan jelenet a görbe alatt szaggatott karikaként jelenik meg, nullaként soha nem. A szerep a pont fölött és az idővonalon látszik. Feszültség és szerep a nézetben jelenetenként is szerkeszthető.
-- **Képrács jelzései.** A szövegösszevetésen alapuló „új jelentés” megszűnt. Automatikus jelzés csak a Megjelenik (első előfordulás) és a Visszatér (kihagyás után). Az Elmélyül, Átértelmeződik és Beteljesedik minősítést csak a felhasználó adhatja, előfordulásonként. A „Motívum kiemelése” csempe (újbóli érintéssel kikapcsolható) kiemeli a motívum sorát és fölötte az útját, a többi sort halványítja, és megnyitja alatta a szerkesztőt.
-- **Halláspróba-elrejtés.** Egyetlen igazságforrás van: a munkamenetben tárolt, elrejtett képi részletek halmaza. Az egyedi jelölőnégyzetek ezt módosítják. Az összesített kapcsoló akkor áll bekapcsolva, ha a próbált rész minden képi mondata el van rejtve. Bekapcsolva mindet elrejti, kikapcsolva mindet visszahozza. Az olvasónézet (nagy párbeszédablak, csak betűméret-választóval) ugyanezt a halmazt használja. A nézet elhagyásakor minden elrejtés megszűnik, a tartós adat és az átadási beállítás nem változik (ezt teszt ellenőrzi).
-- **Mobil.** A nézetválasztó 640 px alatt egyenletes 2 × 2-es rács, visszafogott ikonokkal (`:material/…:`; az értékek változatlanok). A kártyák és a nézetválasztó CSS-e a Streamlit kulcsos konténereinek (`.st-key-…`) szerkezetére épül, és a Textus általános gombstílusát nagyobb specifitással írja felül. Streamlit-frissítéskor böngészős ellenőrzés kell.
+## Beszélgetés az MI-vel
+
+Az ötletdoboz alján egyetlen mező áll. Ugyanitt lehet a látható ötletet kidolgozni, szabadon ötletelni, visszakérdezni, egy korábbi irányt továbbvinni vagy egészen mást kérni. Mód- és módszerválasztó nincs. Egy elküldött üzenet legfeljebb egy hívás, ismétlés nincs. Élő módban egyelőre csak a tulajdonos látja.
+
+- **Emlékezet.** A beszélgetés a kártyához és a betöltött igeszakaszhoz tartozik, lapozáskor megmarad. Az utolsó hat kérdés-válasz megy át (legfeljebb 12 000 karakter, egész üzenetek). Csak a munkamenetben él, a projektbe nem kerül, projektváltáskor törlődik. A sikertelen üzenet a következőig olvasható, de nem megy át.
+- **Mit kap:** a látható ötletet, tanácsát és módszerkártyáját (a vázlat illusztrációs irányának szövegét nem), a kártya két mezőjét, a fő gondolatot, a verseket, a program megfigyeléseit, a többi kártya gondolatát, a jóváhagyott felismeréseket, az elfogadott képeket, az exegézis kapcsolódó bekezdéseit (legfeljebb 2500 karakter), a beszélgetés eddigi részét és az új üzenetet. A „Mit kap meg az MI?” ugyanabból a listából rajzol, mint a prompt (`sections`). Saját jegyzet, megjegyzés és próbajegyzet soha nem kerül bele.
+- **Szerkesztés után** a kérés a kártya mostani szövegéből épül (`current_version`). Ha a látható ötlet mondata eltűnt, az ötlet nem megy át, a beszélgetés folytatható.
+- **Mit ellenőriz a program:** csak a bibliai idézeteket és az igehelyeket (`doubtful_parts`), a teljes betöltött szakaszhoz mérve. A pontatlan részt aláhúzza, alá írja az okot, és ahhoz a bekezdéshez nincs beillesztő gomb. A válasz többi része változatlanul használható. A lelkész által szóba hozott igehelyet nem jelöli. A jelölésről a modell is értesül, így kérésre javíthatja. Igehely nélkül, emlékezetből idézett más bibliai mondatot a program nem ismer fel.
+- **Beillesztés.** Az elmondható részek (`>` sorok) alatt külön-külön „Beteszem a szövegem végére” gomb áll. A tárolt szöveg végére kerül, visszavonható, felülírni nem tud. Ha a rész olyasmihez tér vissza, ami már a kártyán áll, a program ezt kiírja.
+- **Utasítás:** `idea_library/segito.md`. A könyv szövege nem megy ki.
+- **Kapcsoló, hozzáférés, keret:** a Mentoré, a napi keret közös (`mentor_usage`).
+
+## Szerkesztőfelület
+
+- **Szerkesztés.** Kártyánként két mező: „Amit szeretnék elmondani” és „Ahogyan elmondanám”. Minden más (cím, igehely, jegyzet, Fordulat, Örömhír, képi rész, sorrend, eredeti vázlatszöveg, törlés) a „További beállítások” alatt van. Oldalt az ige és a háttéranyag olvasható.
+- **Korábbi, összetett kártyák.** A több jelenetből és részletből álló kártyák szövegei egymás alatt jelennek meg, összevonás nélkül. A régi mezők (nézőpont, forráshely, kulcsmondat stb.) csak ott látszanak, ahol van bennük adat.
+- **Áttekintés.** Szószám-arányos sáv a Fordulat és az Örömhír helyével, alatta a motívumok. A „Dramaturgia” összecsukott és elhagyható: a görbe két megadott feszültségértéktől jelenik meg, a megadatlan rész soha nem nulla.
+- **Motívumok.** A kiemelt motívumnál megjelölhető, mely kártyákon tér vissza. Automatikus jelzés csak a Megjelenik és a Visszatér; az Elmélyül, Átértelmeződik és Beteljesedik minősítést a felhasználó adja.
+- **Halláspróba.** Tiszta olvasónézet címek és jegyzetek nélkül. A „Próba kép nélkül” összecsukva érhető el; az elrejtés a nézet elhagyásakor megszűnik, tartós adatot nem ír.
+- **Mentés és visszavonás.** Minden mező `on_change`-re a tartós adatba ír, és onnan töltődik. Törlés előtti pillanatkép (`_ct_undo`) a következő módosításig visszahozható.
+- **Korlátok, csendes vágás nélkül.** A hosszabb bemenetet a műveletek elutasítják (`CuttingTableLimitError`), betelt darabszámnál a „hozzáadás” gomb letiltva, magyarázattal jelenik meg, 80% fölött figyelmeztetés látszik.
+- **Mobil.** A kártyák vízszintesen görgethető sort alkotnak, a nézetválasztó három egyenlő oszlop. A CSS a Streamlit kulcsos konténereire (`.st-key-…`) épül; Streamlit-frissítéskor böngészős ellenőrzés kell.
 
 ## Átadás az Íróasztalra
 
 Kód: `cutting_table_handoff.py`; a visszaállítás és az editor-szinkron a `writing_desk_ui.py`-ban.
 
-- **Egy gomb, mind a négy nézetben.** Az „Átadás az Íróasztalra” a munkapéldány alján áll. Külön előnézet nincs, mert a Halláspróba a tiszta szöveget mutatja.
+- **Egy gomb, minden nézetben.** Az „Átadás az Íróasztalra” a munkapéldány alján áll. Külön előnézet nincs, mert a Halláspróba a tiszta szöveget mutatja.
 - **Csak az elmondandó szöveg.** Kizárólag a szövegrészek `text` mezője kerül át, a beszéd sorrendjében. Minden szövegrész külön bekezdés, a jelenetek között üres sor áll. Cím, jegyzet, jelölés, motívum és mentorválasz nem kerül át. A Halláspróba elrejtései nem számítanak. A munkapéldány nem változik.
-- **Üres vázlatpont.** Egy sor jelzi, hány vázlatpont marad ki; az átadást nem akadályozza. Teljesen üres munkapéldánynál a gomb letiltott.
+- **Üres kártya.** Egy sor jelzi, hány kártya marad ki; az átadást nem akadályozza. Teljesen üres munkapéldánynál a gomb letiltott.
 - **Meglévő kézirat.** Üres Íróasztalnál a gomb azonnal átad. Egyébként semmit nem ír, hanem kérdez: Végére fűzöm / Lecserélem / Mégse.
 - **Nincs másolat.** Ha az átadandó szöveg egyben, ugyanebben a sorrendben már szerepel a kéziratban, kérdés nélkül megnyílik az Íróasztal, és semmi nem íródik.
 - **Visszaállítás.** Csere után az Íróasztalon megjelenik az „Előző kézirat visszaállítása” gomb. A két szöveg helyet cserél, így a közben írt szöveg sem vész el. Egyetlen példány él a munkamenetben (`_wd_replaced_draft`); mentésbe nem kerül, és projektváltáskor, betöltéskor vagy új munkánál törlődik.
@@ -78,13 +103,13 @@ Két régebbi, az Íróasztalt érintő hiba javítása is ide tartozik:
 
 Külön, opcionális modulként csak olvasva épülhet az aktív munkapéldányra. Javaslatot a felhasználó erősítene meg, a munkapéldányba automatikusan nem írhat, a fül pedig nélküle is teljes értékű marad. A `render_cutting_table_shell` egyetlen, opcionális hívófüggvényt kap (`mentor_generate_fn`, az alkalmazás `generate_text`-je), amelyet csak a mentor élő módja használ, a „Kérdezem” gombra.
 
-**Egyetlen Mentor van.** Mind a négy nézetben ugyanaz a „Mentor” gomb nyitja meg, és azt nézi, ami a lelkész előtt van; saját választója, szakmai kategóriája vagy beállítása nincs. A hat szakmai dokumentum háttértudás: minden kérésben ott van a közös hang és a bibliai hűség (06. modul), és mellé csak az aktuális nézet rövid szempontja kerül.
+**Egyetlen Mentor van.** Minden nézetben ugyanaz a „Mentor” gomb nyitja meg, és azt nézi, ami a lelkész előtt van; saját választója, szakmai kategóriája vagy beállítása nincs. A hat szakmai dokumentum háttértudás: minden kérésben ott van a közös hang és a bibliai hűség (06. modul), és mellé csak az aktuális nézet rövid szempontja kerül.
 
 | Nézet | Amit a Mentor kap | Szempont |
 |---|---|---|
-| Jelenetek | a kijelölt vázlatpont elmondandó szövege | képalkotás, megszólítás (01, 05) |
-| Történetív | a teljes elmondandó szöveg, a jelenetek szerepe és feszültsége, a Fordulat és az Örömhír jelölése | dramaturgia, zárlat (02, 05) |
-| Képrács | a kiemelt motívum neve, előfordulásainak helye és jelölése, a hozzájuk tartozó szöveg | motívumok, párhuzam (03, 05) |
+| Szerkesztés (`scenes`) | a kijelölt kártya elmondandó szövege | képalkotás, megszólítás (01, 05) |
+| Áttekintés (`arc`) | a teljes elmondandó szöveg, a jelenetek szerepe és feszültsége, a Fordulat és az Örömhír jelölése | dramaturgia, zárlat (02, 05) |
+| Áttekintés kiemelt motívummal (`grid`) | a kiemelt motívum neve, előfordulásainak helye és jelölése, a hozzájuk tartozó szöveg | motívumok, párhuzam (03, 05) |
 | Halláspróba | pontosan az éppen látható szöveg, szerzői adatok nélkül | hallhatóság, megszólítás (04, 05) |
 
 A Halláspróba kivételével átmegy az igehirdetés fő gondolata és az érintett vázlatpontok igehelye is.
@@ -95,8 +120,8 @@ A Halláspróba kivételével átmegy az igehirdetés fő gondolata és az érin
 - **Kontextusépítő** (`cutting_table_mentor_context.py`): nézetenként egy hatókör, rövid, kérésen belüli azonosítók (`r1…`, `v1…`), helyi előellenőrzés (nincs elmondható szöveg, nincs kiemelt motívum, túl nagy anyag), lenyomatok az elavuláshoz. A betöltött szakasz 40 versig egészében átmegy, hosszabbnál csak a megadott igehelyek versei. Ha nincs használható bibliai szöveg, a Mentor kérdezhető marad, a panel jelzi, hogy a szöveghűséget nem tudja megnézni.
 - **D7, pontosítva (2026-12-22):** versazonosító akkor kötelező, ha a válasz bibliai állítást tesz, a szöveghűséget minősíti, vagy az állapota „Ellenőrizendő” (`makes_bible_claim`). Nyelvi, dramaturgiai és szerkesztési észrevételhez nem kell. Át nem adott igehelyre a Mentor csak hiányzóként utalhat.
 - **Felület** (`cutting_table_mentor_ui.py`, bemutató válaszadó: `cutting_table_mentor_demo.py`):
-  - **A panel:** egy sor arról, mit néz és mely versek vannak nála, összecsukott előnézet, „Kérdezem”, majd egyetlen visszajelzés azzal a részlettel, amelyre vonatkozik. A gomb a nézetválasztó sorában jobbra áll, mobilon a 2×2-es rács alatt.
-  - **Előnézet:** ugyanazokból a sorokból készül, mint a prompt adatblokkjai; az egyezést teszt őrzi mind a négy nézetben.
+  - **A panel:** egy sor arról, mit néz és mely versek vannak nála, összecsukott előnézet, „Kérdezem”, majd egyetlen visszajelzés azzal a részlettel, amelyre vonatkozik. A gomb a nézetválasztó sorában jobbra áll, mobilon a választó alatt.
+  - **Előnézet:** ugyanazokból a sorokból készül, mint a prompt adatblokkjai; az egyezést teszt őrzi minden nézőpontban.
   - **Elavulás:** a válasz a saját nézetéhez és tárgyához tartozik. Szerkesztés után korábbi állapotként látszik; a Halláspróbában a látható szöveg változásakor eltűnik.
   - **Központi kapcsoló (D9):** a `TEXTUS_MENTOR_MODE` környezeti változó, ennek hiányában a titkok `[mentor] mode` értéke. Lehetséges értékek: `off` (alapértelmezés, minden ismeretlen érték is ez), `demo` és `live`. Kikapcsolva a Vágóasztal felülete változatlan, és a mentor CSS-e sem töltődik be. A `live` csak ismert modellel és átadott hívófüggvénnyel működik, különben `off` (bemutatóra nem esik vissza).
   - **Bemutató mód:** valódi MI-hívás nincs. Az előre megírt mintaválasz a teljes motoron és válaszellenőrzésen megy át, és a panel „Bemutató” jelzést visel.

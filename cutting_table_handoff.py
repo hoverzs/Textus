@@ -130,8 +130,8 @@ def cancel_handoff() -> None:
 
 def _empty_units_note(count: int) -> str:
     if count == 1:
-        return "1 vázlatpontnak még nincs elmondandó szövege, ez kimarad."
-    return f"{count} vázlatpontnak még nincs elmondandó szövege, ezek kimaradnak."
+        return "1 kártyának még nincs elmondandó szövege, ez kimarad."
+    return f"{count} kártyának még nincs elmondandó szövege, ezek kimaradnak."
 
 
 def render_handoff(copy: Mapping[str, Any]) -> None:

@@ -17,6 +17,10 @@ Alapelvek:
   projektmentés eldobná.
 - Minden objektum saját, belső azonosítót kap a másoláskor; a forrás
   kulcsa (`source_key`) csak hivatkozás a különbségek megmutatásához.
+- Az „Amit szeretnék elmondani” szövege a `source.units` listában él,
+  `thought:<kártyaazonosító>` kulccsal (`unit_thought`). Szándékosan nem új
+  mező: egy korábbi kiadás az ismeretlen mezőt mentéskor eldobná, ezt a
+  bejegyzést viszont megőrzi. Bejegyzés nélkül az eredeti vázlatszöveg él.
 
 A jelenetek, szövegrészek, motívumok, előfordulások és próbák listái a
 2. fejlesztési fázis mezőit már most rögzítik, hogy a séma ne változzon
@@ -26,6 +30,7 @@ a szerkezetet (külön modulban), az adatréteg nem hív MI-t.
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
 from typing import Any, Callable, Iterable, Mapping, MutableMapping
@@ -47,6 +52,16 @@ MAX_SEGMENTS = 180
 MAX_MOTIFS = 40
 MAX_OCCURRENCES = 180
 MAX_REHEARSALS = 60
+
+# Az „Amit szeretnék elmondani” bejegyzéseinek kulcsa a `source.units`-ban.
+THOUGHT_PREFIX = "thought:"
+# A 2026-12-23-i kiadás a `source.units` listát MAX_UNITS elemnél levágja. Ami
+# nem fér bele, az csomagban áll: a lista végén egy-egy `packed:` bejegyzés
+# szövege több bejegyzést hordoz JSON-ként. A méret a projektmentés
+# szöveghatára (100 000 karakter) alatt marad.
+PACKED_PREFIX = "packed:"
+MAX_PACKED_CHARS = 90_000
+PACKED_TITLE = "További szövegek (a Vágóasztal újabb változata mutatja)"
 
 # Választható eredetjelölések (csak a lelkésznek szólnak).
 SEGMENT_ORIGINS: tuple[str, ...] = (
@@ -165,19 +180,79 @@ def _normalize_source_unit(raw: Any) -> dict[str, str] | None:
     }
 
 
+def is_thought_key(key: Any) -> bool:
+    return _as_str(key).startswith(THOUGHT_PREFIX)
+
+
+def _unpack(units: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """A tárolt bejegyzések, a csomagok tartalmával együtt. Az olvashatatlan
+    csomag változatlanul megmarad."""
+    out: list[dict[str, str]] = []
+    for unit in units:
+        inner: list[dict[str, str]] = []
+        if _as_str(unit.get("source_key")).startswith(PACKED_PREFIX):
+            try:
+                items = json.loads(unit["text"])
+            except (ValueError, RecursionError):
+                items = None
+            if isinstance(items, list):
+                inner = [u for u in map(_normalize_source_unit, items) if u is not None]
+        out.extend(inner or [dict(unit)])
+    return out
+
+
+def _pack(entries: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Legfeljebb MAX_UNITS bejegyzés; a többlet a lista végéről csomagba kerül."""
+    if len(entries) <= MAX_UNITS:
+        return entries
+    texts = [json.dumps(entry, ensure_ascii=False) for entry in entries]
+    small = [i for i, text in enumerate(texts) if len(text) + 2 <= MAX_PACKED_CHARS]
+    for count in range(1, MAX_UNITS + 1):
+        chosen = small[-(len(entries) - MAX_UNITS + count) :]
+        groups: list[list[str]] = []
+        size = MAX_PACKED_CHARS
+        for index in chosen:
+            size += len(texts[index]) + 2
+            if size > MAX_PACKED_CHARS:
+                groups.append([])
+                size = len(texts[index]) + 2
+            groups[-1].append(texts[index])
+        packed = set(chosen)
+        if len(entries) - len(packed) + len(groups) <= MAX_UNITS:
+            return [e for i, e in enumerate(entries) if i not in packed] + [
+                {"source_key": f"{PACKED_PREFIX}{n}", "title": PACKED_TITLE, "text": f"[{', '.join(group)}]"}
+                for n, group in enumerate(groups, start=1)
+            ]
+    return entries
+
+
+def source_entries(source: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Az eredeti vázlategységek és a saját gondolatok, kicsomagolva."""
+    units = source.get("units")
+    return _unpack(units) if isinstance(units, list) else []
+
+
+def original_source_units(source: Mapping[str, Any]) -> list[dict[str, str]]:
+    """A vázlatból másolt, változatlan egységek (a saját gondolatok nélkül)."""
+    return [u for u in source_entries(source) if not is_thought_key(u.get("source_key"))]
+
+
 def normalize_source_snapshot(raw: Any) -> dict[str, Any]:
-    """A másoláskor rögzített, változatlan forrás (modell, réteg, egységek)."""
+    """A másoláskor rögzített forrás (modell, réteg, egységek), utána a
+    kártyák saját gondolatai (`thought:` kulcsok)."""
     data = raw if isinstance(raw, Mapping) else {}
     model = _as_str(data.get("model"))
     layer = _as_str(data.get("layer"))
     units_raw = data.get("units") if isinstance(data.get("units"), list) else []
-    units = [u for u in (_normalize_source_unit(item) for item in units_raw) if u is not None]
+    units = _unpack(u for u in map(_normalize_source_unit, units_raw) if u is not None)
+    originals = [u for u in units if not is_thought_key(u["source_key"])]
+    thoughts = [u for u in units if is_thought_key(u["source_key"])]
     return {
         "model": model if model in SOURCE_MODELS else "",
         "layer": layer if layer in SOURCE_LAYERS else "",
         "fingerprint": _as_str(data.get("fingerprint")),
         "reference": _as_str(data.get("reference")),
-        "units": units[:MAX_UNITS],
+        "units": _pack(originals[:MAX_UNITS] + thoughts[:MAX_UNITS]),
     }
 
 
@@ -341,6 +416,87 @@ def can_create_working_copy(table: Mapping[str, Any]) -> bool:
     return len(copies) < MAX_COPIES
 
 
+def _new_unit(unit_id: str, source_key: str, title: str) -> dict[str, Any]:
+    return {
+        "id": unit_id,
+        "source_key": source_key,
+        "working_title": title,
+        "passage": "",
+        "key_sentence": "",
+        "main_motif_id": "",
+    }
+
+
+def _checked_source_units(units: Iterable[Mapping[str, Any]], *, taken: int = 0) -> list[dict[str, str]]:
+    source_units = [u for u in (_normalize_source_unit(item) for item in units) if u is not None]
+    if not source_units:
+        raise ValueError("Üres vázlatból nem készül munkapéldány")
+    if len(source_units) + taken > MAX_UNITS:
+        raise ValueError("A vázlat túl sok egységből áll a Vágóasztalhoz")
+    return source_units
+
+
+def draft_working_copy(
+    *,
+    model: str = "",
+    layer: str = "",
+    fingerprint: str = "",
+    reference: str = "",
+    units: Iterable[Mapping[str, Any]] = (),
+    id_factory: Callable[[], str] | None = None,
+) -> dict[str, Any]:
+    """Még el nem mentett munkapéldány; semmit nem ír sehová.
+
+    Vázlat nélkül (üres `model`) egyetlen üres, saját kártyával indul.
+    Az azonosítók véglegesek, így a mentéskor (`store_working_copy`) a
+    felület mezői ugyanazok maradnak.
+    """
+    new_id = id_factory or _new_id
+    copy: dict[str, Any] = {
+        "id": new_id(),
+        "created_at": "",
+        "source": {
+            "model": model,
+            "layer": layer,
+            "fingerprint": fingerprint,
+            "reference": reference,
+            "units": [],
+        },
+        "units": [],
+        "scenes": [],
+        "segments": [],
+        "motifs": [],
+        "occurrences": [],
+        "rehearsals": [],
+    }
+    if not model:
+        unit_id = new_id()
+        copy["units"].append(_new_unit(unit_id, THOUGHT_PREFIX + unit_id, ""))
+        return copy
+    if model not in SOURCE_MODELS:
+        raise ValueError("Ismeretlen vázlatmodell")
+    if layer not in SOURCE_LAYERS:
+        raise ValueError("Ismeretlen vázlatréteg")
+    copy["source"]["units"] = _checked_source_units(units)
+    copy["units"] = [_new_unit(new_id(), u["source_key"], u["title"]) for u in copy["source"]["units"]]
+    return copy
+
+
+def store_working_copy(
+    session_state: MutableMapping[str, Any], copy: Mapping[str, Any], *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Az elkészített munkapéldány mentése; ez lesz az aktív. A korábbi
+    példányok érintetlenül megmaradnak."""
+    table = ensure_cutting_table_state(session_state)
+    if not can_create_working_copy(table):
+        raise ValueError("Elérted a munkapéldányok felső korlátját")
+    stored = normalize_working_copy(copy)
+    stored["created_at"] = (now or datetime.now()).isoformat(timespec="seconds")
+    table["copies"].append(stored)
+    table["active_copy_id"] = stored["id"]
+    return stored
+
+
 def create_working_copy(
     session_state: MutableMapping[str, Any],
     *,
@@ -360,44 +516,10 @@ def create_working_copy(
     """
     if model not in SOURCE_MODELS:
         raise ValueError("Ismeretlen vázlatmodell")
-    if layer not in SOURCE_LAYERS:
-        raise ValueError("Ismeretlen vázlatréteg")
-    new_id = id_factory or (lambda: str(uuid.uuid4()))
-    table = ensure_cutting_table_state(session_state)
-    if not can_create_working_copy(table):
-        raise ValueError("Elérted a munkapéldányok felső korlátját")
-    source_units = [u for u in (_normalize_source_unit(item) for item in units) if u is not None]
-    if not source_units:
-        raise ValueError("Üres vázlatból nem készül munkapéldány")
-    if len(source_units) > MAX_UNITS:
-        raise ValueError("A vázlat túl sok egységből áll a Vágóasztalhoz")
-    copy = {
-        "id": new_id(),
-        "created_at": (now or datetime.now()).isoformat(timespec="seconds"),
-        "source": {
-            "model": model,
-            "layer": layer,
-            "fingerprint": fingerprint,
-            "reference": reference,
-            "units": source_units,
-        },
-        "units": [
-            {
-                "id": new_id(),
-                "source_key": unit["source_key"],
-                "working_title": unit["title"],
-            }
-            for unit in source_units
-        ],
-        "scenes": [],
-        "segments": [],
-        "motifs": [],
-        "occurrences": [],
-        "rehearsals": [],
-    }
-    table["copies"].append(copy)
-    table["active_copy_id"] = copy["id"]
-    return copy
+    copy = draft_working_copy(
+        model=model, layer=layer, fingerprint=fingerprint, reference=reference, units=units, id_factory=id_factory
+    )
+    return store_working_copy(session_state, copy, now=now)
 
 
 def set_active_working_copy(session_state: MutableMapping[str, Any], copy_id: str) -> None:
@@ -533,6 +655,143 @@ def update_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: 
 
 def move_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, offset: int) -> bool:
     return _move_within(_working_copy(session_state, copy_id)["units"], unit_id, offset, None)
+
+
+def add_unit(
+    session_state: MutableMapping[str, Any], copy_id: str, *, id_factory: Callable[[], str] | None = None
+) -> str:
+    """Új, saját kártya a sor végén (vázlat nélkül is)."""
+    copy = _working_copy(session_state, copy_id)
+    _ensure_room(copy["units"], MAX_UNITS, "kártyák")
+    unit_id = (id_factory or _new_id)()
+    copy["units"].append(_new_unit(unit_id, THOUGHT_PREFIX + unit_id, ""))
+    return unit_id
+
+
+def delete_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str) -> None:
+    """Kártya törlése minden szövegével. A vázlatból másolt eredeti a
+    pillanatképben megmarad; az utolsó kártya nem törölhető."""
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["units"], unit_id, "kártya")
+    if len(copy["units"]) == 1:
+        raise ValueError("Az utolsó kártya nem törölhető")
+    scene_ids = {s["id"] for s in copy["scenes"] if s["unit_id"] == unit_id}
+    copy["units"][:] = [u for u in copy["units"] if u["id"] != unit_id]
+    copy["scenes"][:] = [s for s in copy["scenes"] if s["unit_id"] != unit_id]
+    copy["segments"][:] = [g for g in copy["segments"] if g["scene_id"] not in scene_ids]
+    copy["occurrences"][:] = [o for o in copy["occurrences"] if o["unit_id"] != unit_id]
+    _put_thought(copy, unit_id, None)
+
+
+def append_source_units(
+    session_state: MutableMapping[str, Any],
+    copy_id: str,
+    *,
+    model: str,
+    layer: str,
+    fingerprint: str,
+    units: Iterable[Mapping[str, Any]],
+    id_factory: Callable[[], str] | None = None,
+) -> None:
+    """Egy vázlat nélkül indult munkapéldány végére felveszi a közben elkészült
+    vázlat pontjait. A meglévő kártyák változatlanok."""
+    copy = _working_copy(session_state, copy_id)
+    if copy["source"]["model"]:
+        raise ValueError("Ez a munkapéldány már vázlatból készült")
+    if model not in SOURCE_MODELS or layer not in SOURCE_LAYERS:
+        raise ValueError("Ismeretlen vázlat")
+    new_units = _checked_source_units(units, taken=len(copy["units"]))
+    new_id = id_factory or _new_id
+    copy["source"].update({"model": model, "layer": layer, "fingerprint": fingerprint})
+    copy["source"]["units"] = _pack(new_units + source_entries(copy["source"]))
+    copy["units"].extend(_new_unit(new_id(), u["source_key"], u["title"]) for u in new_units)
+
+
+# --- „Amit szeretnék elmondani” ------------------------------------------------
+
+
+def _put_thought(copy: dict[str, Any], unit_id: str, entry: dict[str, str] | None) -> None:
+    """A kártya saját gondolatának cseréje; None esetén törlése."""
+    key = THOUGHT_PREFIX + unit_id
+    kept = [u for u in source_entries(copy["source"]) if u["source_key"] != key]
+    copy["source"]["units"] = _pack(kept + ([entry] if entry else []))
+
+
+def original_text(copy: Mapping[str, Any], unit: Mapping[str, Any]) -> str:
+    """A kártya eredeti vázlatszövege; saját kártyánál üres."""
+    key = unit.get("source_key")
+    if is_thought_key(key):
+        return ""
+    return next((u["text"] for u in original_source_units(copy.get("source", {})) if u["source_key"] == key), "")
+
+
+def unit_thought(copy: Mapping[str, Any], unit: Mapping[str, Any]) -> str:
+    """Az „Amit szeretnék elmondani” szövege: a saját változat, ennek
+    hiányában az eredeti vázlatszöveg."""
+    key = THOUGHT_PREFIX + str(unit.get("id"))
+    for entry in source_entries(copy.get("source", {})):
+        if entry.get("source_key") == key:
+            return entry["text"]
+    return original_text(copy, unit)
+
+
+def set_unit_thought(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, text: Any) -> None:
+    copy = _working_copy(session_state, copy_id)
+    unit = _find(copy["units"], unit_id, "kártya")
+    original = original_text(copy, unit)
+    clean = _checked_text(text, max(MAX_SEGMENT_CHARS, len(original)), "Gondolat")
+    entry = {"source_key": THOUGHT_PREFIX + unit_id, "title": _as_str(unit.get("working_title")), "text": clean}
+    _put_thought(copy, unit_id, entry if clean != original else None)
+
+
+# --- egy kártya egy szövege -----------------------------------------------------
+#
+# Új kártyán a jelenet és a részlet a háttérben él: az első íráskor készül
+# egy-egy belőlük. A korábbi, több részletből álló kártyák változatlanok.
+
+
+def ensure_unit_segment(
+    session_state: MutableMapping[str, Any],
+    copy_id: str,
+    unit_id: str,
+    *,
+    id_factory: Callable[[], str] | None = None,
+) -> tuple[str, str]:
+    """A kártya első jelenetének és részletének azonosítója; ha nincs, készül."""
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["units"], unit_id, "kártya")
+    scene = primary_scene(copy, unit_id)
+    scene_id = scene["id"] if scene else add_scene(session_state, copy_id, unit_id, id_factory=id_factory)
+    segments = segments_for_scene(_working_copy(session_state, copy_id), scene_id)
+    segment_id = segments[0]["id"] if segments else add_segment(session_state, copy_id, scene_id, id_factory=id_factory)
+    return scene_id, segment_id
+
+
+def update_unit_segment(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, **fields: Any) -> None:
+    """A kártya (első) szövegének vagy jelölésének módosítása."""
+    if "text" in fields:
+        _checked_text(fields["text"], MAX_SEGMENT_CHARS, "Szöveg")  # hiba előtt ne készüljön üres részlet
+    _scene_id, segment_id = ensure_unit_segment(session_state, copy_id, unit_id)
+    update_segment(session_state, copy_id, segment_id, **fields)
+
+
+def update_unit_scene(session_state: MutableMapping[str, Any], copy_id: str, unit_id: str, **fields: Any) -> None:
+    """A kártya (első) jelenetének saját jegyzete, feszültsége, szerepe."""
+    scene_id, _segment_id = ensure_unit_segment(session_state, copy_id, unit_id)
+    update_scene(session_state, copy_id, scene_id, **fields)
+
+
+# --- visszavonás ------------------------------------------------------------------
+
+
+def restore_working_copy(session_state: MutableMapping[str, Any], snapshot: Mapping[str, Any]) -> bool:
+    """Egy korábbi pillanatkép visszaállítása ugyanabba a munkapéldányba."""
+    table = ensure_cutting_table_state(session_state)
+    for index, copy in enumerate(table["copies"]):
+        if copy["id"] == snapshot.get("id"):
+            table["copies"][index] = normalize_working_copy(snapshot)
+            return True
+    return False
 
 
 # --- jelenetek -----------------------------------------------------------------
@@ -772,6 +1031,25 @@ def update_occurrence(
             raise ValueError(f"Nem szerkeszthető mező: {name}")
 
 
+def set_motif_units(
+    session_state: MutableMapping[str, Any], copy_id: str, motif_id: str, unit_ids: Iterable[str]
+) -> None:
+    """Melyik kártyákon jelenik meg a motívum. Ahol már jelen volt, ott a
+    jegyzetei változatlanok; ahonnan kikerül, ott az előfordulásai törlődnek."""
+    copy = _working_copy(session_state, copy_id)
+    _find(copy["motifs"], motif_id, "motívum")
+    wanted = set(unit_ids)
+    present = {o["unit_id"] for o in copy["occurrences"] if o["motif_id"] == motif_id}
+    new = [u["id"] for u in copy["units"] if u["id"] in wanted - present]
+    if len(copy["occurrences"]) + len(new) > MAX_OCCURRENCES:
+        _ensure_room([None] * MAX_OCCURRENCES, MAX_OCCURRENCES, "motívum-előfordulások")
+    copy["occurrences"][:] = [
+        o for o in copy["occurrences"] if o["motif_id"] != motif_id or o["unit_id"] in wanted
+    ]
+    for unit_id in new:
+        add_occurrence(session_state, copy_id, motif_id, unit_id)
+
+
 def delete_occurrence(session_state: MutableMapping[str, Any], copy_id: str, occurrence_id: str) -> None:
     copy = _working_copy(session_state, copy_id)
     _find(copy["occurrences"], occurrence_id, "előfordulás")
@@ -841,6 +1119,27 @@ def ordered_segments(copy: Mapping[str, Any]) -> list[tuple[dict[str, Any], dict
     return out
 
 
+def unit_segments(copy: Mapping[str, Any], unit_id: str) -> list[dict[str, Any]]:
+    return [g for s in scenes_for_unit(copy, unit_id) for g in segments_for_scene(copy, s["id"])]
+
+
+def primary_scene(copy: Mapping[str, Any], unit_id: str) -> dict[str, Any] | None:
+    """A kártya fő jelenete: az első, amelynek van részlete, különben az első."""
+    scenes = scenes_for_unit(copy, unit_id)
+    return next((s for s in scenes if segments_for_scene(copy, s["id"])), scenes[0] if scenes else None)
+
+
+def card_title(copy: Mapping[str, Any], index: int, unit: Mapping[str, Any]) -> str:
+    """A kártya címe; cím nélkül a gondolat első szavai, végül a sorszáma."""
+    title = _as_str(unit.get("working_title")).strip()
+    if title:
+        return title
+    words = unit_thought(copy, unit).split()
+    if words:
+        return " ".join(words[:5]).rstrip(",;:") + ("…" if len(words) > 5 else "")
+    return f"{index}. gondolat"
+
+
 def word_count(text: str) -> int:
     return len(_as_str(text).split())
 
@@ -893,12 +1192,11 @@ def scene_role_label(scene: Mapping[str, Any]) -> str:
 
 def storage_usage(table: Mapping[str, Any], copy: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     """Mennyire közelít a munkapéldány a mentési korlátokhoz."""
-    import json
-
     rows: list[dict[str, Any]] = []
     if copy is not None:
         for key, label, limit in (
-            ("scenes", "jelenet", MAX_SCENES),
+            ("units", "kártya", MAX_UNITS),
+            ("scenes", "kártyarész", MAX_SCENES),
             ("segments", "szövegrész", MAX_SEGMENTS),
             ("motifs", "motívum", MAX_MOTIFS),
             ("occurrences", "motívum-előfordulás", MAX_OCCURRENCES),
@@ -975,4 +1273,22 @@ __all__ = [
     "update_scene",
     "update_segment",
     "word_count",
+    "THOUGHT_PREFIX",
+    "add_unit",
+    "append_source_units",
+    "card_title",
+    "delete_unit",
+    "draft_working_copy",
+    "ensure_unit_segment",
+    "original_source_units",
+    "original_text",
+    "primary_scene",
+    "restore_working_copy",
+    "set_motif_units",
+    "set_unit_thought",
+    "store_working_copy",
+    "unit_segments",
+    "unit_thought",
+    "update_unit_scene",
+    "update_unit_segment",
 ]

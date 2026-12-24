@@ -25,6 +25,7 @@ from cutting_table_data import (
     SOURCE_LAYER_DEVELOPED,
     SOURCE_LAYER_POINTS,
     normalize_source_snapshot,
+    original_source_units,
 )
 from sermon_workshop_data import (
     _ARC_POINT_KEYS,
@@ -122,7 +123,7 @@ class SourceOverview:
 class SourceComparison:
     """A munkapéldány forrásának összevetése a jelenlegi vázlattal."""
 
-    status: str  # current | changed | model_changed | layer_missing
+    status: str  # current | changed | model_changed | layer_missing | own (vázlat nélkül indult)
     changes: tuple[dict[str, str], ...] = field(default_factory=tuple)
 
     @property
@@ -316,6 +317,8 @@ def compare_copy_with_source(copy: Mapping[str, Any], overview: SourceOverview) 
     Csak jelez és megmutat — automatikus összeolvasztás nincs.
     """
     source = normalize_source_snapshot(copy.get("source"))
+    if not source["model"]:
+        return SourceComparison("own")
     if source["model"] != overview.model:
         return SourceComparison("model_changed")
     current = overview.layer(source["layer"])
@@ -324,7 +327,7 @@ def compare_copy_with_source(copy: Mapping[str, Any], overview: SourceOverview) 
     if current.fingerprint == source["fingerprint"]:
         return SourceComparison("current")
 
-    old_units = source["units"]
+    old_units = original_source_units(source)
     new_units = [u.as_dict() for u in current.units]
     old_by_key = {u["source_key"]: u for u in old_units}
     new_by_key = {u["source_key"]: u for u in new_units}

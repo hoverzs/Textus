@@ -481,11 +481,11 @@ def test_card_shows_optional_details_only_when_enabled():
     unit = copy["units"][index]
     full = card_html(copy, unit, details=True, current=False)
     assert "2Sám 12,1–4" in full and "Egyetlen bárány." in full and "ct-chip motif" in full
-    assert "jelenet" in full and "perc" in full
+    assert "perc" in full
     bare = card_html(copy, unit, details=False, current=False)
     assert "2Sám 12,1–4" not in bare and "Egyetlen bárány." not in bare and "ct-chip motif" not in bare
     # Állapotjelzés részletek nélkül is marad
-    assert "jelenet" in bare
+    assert "perc" in bare
 
 
 def _tension_state():

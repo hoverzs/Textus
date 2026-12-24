@@ -282,12 +282,12 @@ def _keys(at: AppTest) -> set[str]:
 
 def test_ui_button_is_in_every_view_and_names_the_empty_point():
     at = _app()
-    for view in ("scenes", "arc", "grid", "rehearsal"):
+    for view in ("scenes", "arc", "rehearsal"):
         at.session_state["ct_view"] = view
         at.run(timeout=60)
         assert not at.exception
         assert "ct_handoff_start" in _keys(at)
-    assert any("1 vázlatpontnak még nincs" in c.value for c in at.caption)
+    assert any("1 kártyának még nincs" in c.value for c in at.caption)
 
 
 def test_ui_rehearsal_hiding_does_not_affect_the_handoff():

@@ -1,7 +1,8 @@
 """Vágóasztal — stílus és csak olvasó HTML-részek.
 
-Kártyatartalom, Történetív (arányos sáv, dramaturgiai görbe, idővonal),
-Képrács (rács, motívumút, kiemelés) és a Halláspróba olvasónézete.
+Kártyatartalom, a szerkesztő mezői, az Áttekintés rajzai (arányos sáv,
+dramaturgiai görbe, idővonal, motívumrács és motívumút) és a Halláspróba
+olvasónézete.
 
 Minden felhasználói szöveg `html.escape`-en megy át; a markup egyetlen
 blokkban, üres sor nélkül épül, hogy a Markdown-feldolgozás ne nyúljon bele.
@@ -20,11 +21,13 @@ from typing import Any, Iterable, Mapping
 
 from cutting_table_data import (
     MOTIF_DEVELOPMENT_LABELS,
+    card_title,
     motif_track,
     ordered_segments,
     scene_role_label,
     scenes_for_unit,
     segments_for_scene,
+    unit_thought,
     word_count,
 )
 
@@ -41,6 +44,32 @@ READING_SIZES: dict[str, str] = {
 
 CUTTING_TABLE_CSS = """
 <style>
+/* --- ötletdoboz ----------------------------------------------------------- */
+.st-key-ct_idea_box{padding:16px 20px 14px!important;border-radius:var(--tx-radius-md);gap:10px!important;
+background:linear-gradient(180deg,rgba(228,199,141,.2),rgba(228,199,141,.07));border:1px solid rgba(177,138,80,.32);}
+.st-key-ct_idea_head{justify-content:space-between!important;flex-wrap:nowrap!important;}
+.st-key-ct_idea_box [data-testid="stMarkdownContainer"]{margin-bottom:0!important;}
+.ct-idea-eyebrow{font:600 0.86rem/1.3 var(--tx-sans);color:var(--tx-gold);}
+.st-key-ct_idea_next button{border-radius:999px!important;background:var(--tx-surface-strong)!important;white-space:nowrap;
+border:1px solid rgba(177,138,80,.5)!important;color:var(--tx-primary-deep)!important;}
+.st-key-ct_idea_next button:hover{border-color:var(--tx-gold)!important;}
+.st-key-ct_idea_nav{flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center!important;}
+.st-key-ct_idea_back button{white-space:nowrap;color:var(--tx-text)!important;}
+.st-key-ct_idea_back button:disabled{opacity:.4;}
+.ct-idea-title{font:600 1.32rem/1.25 var(--tx-serif);color:var(--tx-primary-deep);margin-bottom:10px;text-wrap:balance;}
+.ct-idea-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:26px;align-items:start;}
+.ct-idea-body>.ct-idea-advice:only-child{grid-column:1/-1;}
+.ct-idea-anchor{border-left:3px solid var(--tx-accent);padding:1px 0 1px 14px;}
+.ct-idea-label{display:block;font:500 0.8rem/1.35 var(--tx-sans);color:var(--tx-text-muted);margin-bottom:2px;}
+.ct-idea-anchor q{font:italic 400 1.04rem/1.5 var(--tx-serif);color:var(--tx-primary-deep);quotes:"„" "”";}
+.ct-idea-anchor p{font:500 1rem/1.5 var(--tx-sans);color:var(--tx-primary-deep);margin:0;}
+.ct-idea p.ct-idea-advice{font:400 1rem/1.6 var(--tx-sans);color:var(--tx-text);margin:0;max-width:62ch;}
+.ct-idea-imagined{display:block;margin-top:8px;font:italic 400 0.86rem/1.45 var(--tx-sans);color:var(--tx-text-muted);}
+.ct-idea-example{margin-top:14px;background:var(--tx-surface-strong);border-radius:var(--tx-radius-md);padding:9px 14px;}
+.ct-idea-example summary{cursor:pointer;font:500 0.9rem/1.5 var(--tx-sans);color:var(--tx-primary-deep);}
+.ct-idea-example p{font:400 1.08rem/1.6 var(--tx-serif);color:var(--tx-text);margin:6px 0 6px;max-width:62ch;}
+.ct-idea-kind,.ct-idea-source{font:400 0.78rem/1.4 var(--tx-sans);color:var(--tx-text-muted);}
+.ct-idea-source{margin-top:10px;}
 /* --- vázlatpont-kártyák (filmszalag) ------------------------------------ */
 .st-key-ct_strip{flex-wrap:wrap!important;gap:10px!important;padding:2px 2px 6px;align-items:stretch!important;}
 [class*="st-key-ct_frame_"]{position:relative;background:var(--tx-surface-strong);border:1px solid var(--tx-border);
@@ -81,13 +110,50 @@ display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hi
 .ct-card-status{font:400 0.72rem/1.3 var(--tx-sans);color:var(--tx-text-muted);margin-top:5px;}
 .ct-card-current{display:inline-block;font:700 0.66rem/1 var(--tx-sans);letter-spacing:.06em;text-transform:uppercase;
 color:#fff;background:var(--tx-primary);border-radius:999px;padding:3px 7px;margin-bottom:3px;}
-.ct-strip-meta{font:400 0.8rem var(--tx-sans);color:var(--tx-text-muted);}
-.ct-strip-meta strong{font:600 0.78rem var(--tx-sans);letter-spacing:.05em;text-transform:uppercase;color:var(--tx-primary-deep);}
-.ct-strip-hint{display:none;font:500 0.76rem var(--tx-sans);color:var(--tx-gold);margin:0 0 2px;}
+.ct-card-status.is-open{color:var(--tx-neutral);font-style:italic;}
+/* új kártya a sor végén: szaggatott, halk, de teljes felületén kattintható */
+.st-key-ct_strip .st-key-ct_add_frame{align-self:stretch;min-height:84px;border:1.5px dashed var(--tx-accent-light);
+border-radius:var(--tx-radius-md);background:transparent;transition:border-color .15s ease,background .15s ease;}
+.st-key-ct_strip .st-key-ct_add_frame > div,.st-key-ct_strip .st-key-ct_add_frame .stButton,
+.st-key-ct_strip .st-key-ct_add_frame .stButton > div{height:100%!important;width:100%!important;}
+.st-key-ct_strip .st-key-ct_add_frame .stButton > button[kind]{width:100%!important;height:100%!important;min-height:80px!important;
+background:transparent!important;border:none!important;box-shadow:none!important;color:var(--tx-gold)!important;}
+.st-key-ct_strip .st-key-ct_add_frame .stButton > button[kind] p{font:600 0.86rem/1.2 var(--tx-sans)!important;color:var(--tx-gold)!important;}
+.st-key-ct_strip .st-key-ct_add_frame:hover{border-color:var(--tx-accent);background:rgba(228,199,141,.14);}
+/* --- szerkesztő: két mező, a második a főszereplő --------------------------- */
+.st-key-ct_editor [class*="st-key-ct_thought_"] textarea{font:400 1rem/1.55 var(--tx-sans)!important;color:var(--tx-text)!important;}
+.st-key-ct_editor [class*="st-key-ct_say_"] textarea,
+.st-key-ct_editor [class*="st-key-ct_seg_text_"] textarea{font:400 1.14rem/1.7 var(--tx-serif)!important;color:var(--tx-text)!important;
+padding:14px 16px!important;}
+.st-key-ct_editor [class*="st-key-ct_say_"] [data-baseweb="textarea"],
+.st-key-ct_editor [class*="st-key-ct_seg_text_"] [data-baseweb="textarea"]{border-color:var(--tx-accent)!important;
+background:var(--tx-surface-strong)!important;box-shadow:var(--tx-shadow-surface);}
+.st-key-ct_editor [class*="st-key-ct_say_"] [data-testid="stWidgetLabel"] p{color:var(--tx-primary-deep)!important;
+font:600 1.02rem/1.3 var(--tx-serif)!important;}
+.st-key-ct_editor textarea::placeholder{font-style:italic;color:var(--tx-neutral)!important;opacity:1;}
+.ct-part{font:600 0.8rem var(--tx-sans);color:var(--tx-text-muted);letter-spacing:.02em;}
+/* a mezők a szöveggel nőnek; üresen is legyen helye a gondolatnak */
+.st-key-ct_editor [class*="st-key-ct_thought_"] textarea{min-height:76px!important;}
+.st-key-ct_editor [class*="st-key-ct_say_"] textarea{min-height:168px!important;}
+.st-key-ct_editor:has([class*="st-key-ct_seg_text_"]) [class*="st-key-ct_say_"] textarea,
+.st-key-ct_editor [class*="st-key-ct_seg_text_"] textarea{min-height:64px!important;}
+/* oldalt: az ige kéznél, saját görgetéssel */
+.st-key-ct_side [data-testid="stExpanderDetails"]{max-height:430px;overflow-y:auto;scrollbar-width:thin;
+scrollbar-color:var(--tx-accent-light) transparent;}
+/* --- rövid jelzések ----------------------------------------------------------- */
+.ct-status-line{font:400 0.84rem/1.45 var(--tx-sans);color:var(--tx-text-muted);border-left:3px solid var(--tx-accent-light);
+padding:2px 0 2px 10px;}
+.ct-empty{font:400 1rem/1.6 var(--tx-serif);color:var(--tx-text-muted);background:var(--tx-bg);border-radius:var(--tx-radius-md);
+padding:22px 24px;max-width:var(--tx-prose-width);}
+.st-key-ct_undo_bar{background:var(--tx-primary-soft);border-radius:var(--tx-radius-sm);padding:2px 12px!important;}
+.st-key-ct_undo_bar [data-testid="stMarkdownContainer"]{margin-bottom:0!important;}
+.ct-undo-text{font:500 0.86rem var(--tx-sans);color:var(--tx-primary-deep);}
+.ct-section{font:600 1.08rem/1.3 var(--tx-serif);color:var(--tx-primary-deep);margin:10px 0 2px;}
+.ct-row-title{font:600 0.98rem/1.35 var(--tx-serif);color:var(--tx-primary-deep);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.ct-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;flex:none;
+font:600 0.74rem/1 var(--tx-sans);color:#fff;background:var(--tx-primary);}
 /* --- nézetválasztó ---------------------------------------------------------- */
-.st-key-ct_view_switch{margin-top:4px;}
-.st-key-ct_strip_head{flex-wrap:wrap!important;row-gap:4px!important;}
-.st-key-ct_strip_head [data-testid="stMarkdownContainer"]{margin-bottom:0!important;}
+.st-key-ct_view_switch{margin-top:2px;}
 /* --- chipek --------------------------------------------------------------- */
 .ct-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}
 .ct-chip{font:600 0.68rem/1 var(--tx-sans);padding:3px 7px;border-radius:999px;border:1px solid var(--tx-border);
@@ -165,6 +231,12 @@ transition:opacity .15s ease;}
 color:var(--tx-primary-deep);min-width:90px;border-right:1px solid var(--tx-border);z-index:1;}
 .ct-grid td{font:400 0.82rem/1.4 var(--tx-sans);color:var(--tx-text);min-width:140px;overflow-wrap:anywhere;}
 .ct-grid td.is-empty{color:var(--tx-border);text-align:center;}
+/* jegyzet nélküli megjelenés: arany gyöngy a motívum szálán */
+.ct-dot{width:16px;height:16px;border-radius:50%;background:var(--tx-accent);border:2px solid var(--tx-surface-strong);
+box-shadow:0 0 0 1.5px var(--tx-gold);margin:4px auto 2px;}
+.ct-grid td.is-on:has(.ct-dot){text-align:center;}
+.ct-grid td.is-on:has(.ct-dot) .ct-chips{justify-content:center;}
+.ct-path li .ct-dot{display:none;}
 .ct-grid td .meaning,.ct-path .meaning{display:block;color:var(--tx-text-muted);font-style:italic;margin-top:3px;}
 .ct-grid.has-focus tbody tr:not(.is-focus) th,.ct-grid.has-focus tbody tr:not(.is-focus) td{opacity:.38;}
 .ct-grid tbody tr.is-focus th{background:var(--tx-primary-soft);box-shadow:inset 3px 0 0 var(--tx-accent);}
@@ -213,11 +285,25 @@ padding:26px 30px;box-shadow:var(--tx-shadow-surface);}
 .ct-reading.size-xl{font-size:1.72rem;line-height:1.85;}
 .ct-reading.is-focus{border:none;box-shadow:none;padding:6px 4px;max-width:46em;margin:0 auto;background:transparent;}
 @media (max-width:640px){
+.st-key-ct_idea_box{padding:14px 14px 12px!important;}
+.ct-idea-body{grid-template-columns:minmax(0,1fr);gap:12px;}
+.st-key-ct_idea_head{flex-wrap:wrap!important;gap:4px!important;}
+.st-key-ct_idea_nav{width:100%!important;justify-content:space-between!important;}
+.ct-idea-title{font-size:1.2rem;}
 .st-key-ct_strip{flex-wrap:nowrap!important;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;
 scrollbar-width:thin;scrollbar-color:var(--tx-accent) transparent;padding-bottom:10px;}
-[class*="st-key-ct_frame_"]{flex:0 0 44vw!important;width:44vw!important;max-width:44vw!important;scroll-snap-align:start;}
-.ct-strip-hint{display:block;}
-.st-key-ct_view_switch [data-testid="stButtonGroup"] > div{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+[class*="st-key-ct_frame_"]{flex:0 0 auto!important;width:44vw!important;max-width:44vw!important;scroll-snap-align:start;}
+.st-key-ct_strip .st-key-ct_add_frame{flex:0 0 auto!important;width:34vw!important;max-width:34vw!important;scroll-snap-align:start;}
+.st-key-ct_editor [class*="st-key-ct_say_"] textarea,
+.st-key-ct_editor [class*="st-key-ct_seg_text_"] textarea{font-size:1.08rem!important;padding:12px!important;}
+/* a feliratok férjenek ki: a nézetválasztó ikonjai itt elmaradnak */
+.st-key-ct_view_switch [data-testid="stButtonGroup"] button :has(> [data-testid="stIconMaterial"]),
+.st-key-ct_view_switch [data-testid="stButtonGroup"] button [data-testid="stIconMaterial"]{display:none!important;}
+.st-key-ct_view_switch [data-testid="stButtonGroup"] button{padding-left:4px!important;padding-right:4px!important;}
+.st-key-ct_view_switch [data-testid="stButtonGroup"] button p{font-size:0.86rem!important;}
+.st-key-ct_motif_row{flex-wrap:wrap!important;}
+.st-key-ct_motif_row > div{flex:1 1 100%!important;}
+.st-key-ct_view_switch [data-testid="stButtonGroup"] > div{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
 width:100%!important;max-width:100%!important;}
 .st-key-ct_view_switch [data-testid="stElementContainer"],.st-key-ct_view_switch [data-testid="stButtonGroup"]{width:100%!important;max-width:100%!important;}
 .st-key-ct_view_switch [data-testid="stButtonGroup"] button{width:100%;max-width:none;}
@@ -236,10 +322,6 @@ width:100%!important;max-width:100%!important;}
 
 def _esc(text: Any) -> str:
     return escape(str(text or ""), quote=True).replace("\n", "<br>")
-
-
-def _unit_label(index: int, unit: Mapping[str, Any]) -> str:
-    return str(unit.get("working_title") or "").strip() or f"{index}. vázlatpont"
 
 
 def _chips(*, turn: bool = False, gospel: bool = False, image: bool = False) -> str:
@@ -289,6 +371,15 @@ def unit_stats(copy: Mapping[str, Any], unit_id: str) -> dict[str, Any]:
     return {"scenes": len(scenes), "words": words, "images": images, "turn": turn, "gospel": gospel}
 
 
+def _card_motifs(copy: Mapping[str, Any], unit: Mapping[str, Any], limit: int = 2) -> list[str]:
+    """A kártyán megjelenő motívumok neve; elöl a korábban kijelölt fő motívum."""
+    here = {o.get("motif_id") for o in copy.get("occurrences", []) if o.get("unit_id") == unit["id"]}
+    main = unit.get("main_motif_id", "")
+    motifs = [m for m in copy.get("motifs", []) if m["id"] in here or m["id"] == main]
+    motifs.sort(key=lambda m: m["id"] != main)
+    return [m["name"] for m in motifs[:limit]]
+
+
 def card_html(
     copy: Mapping[str, Any], unit: Mapping[str, Any], *, details: bool, current: bool
 ) -> str:
@@ -311,23 +402,17 @@ def card_html(
             quoted = key_sentence[0] in "„\"'“»" and key_sentence[-1] in "”\"'«"
             text = _esc(key_sentence) if quoted else f"„{_esc(key_sentence)}”"
             parts.append(f'<div class="ct-card-key">{text}</div>')
-    status = []
-    if stats["scenes"]:
-        status.append(f'{stats["scenes"]} jelenet')
-    else:
-        status.append("még nincs jelenet")
-    if stats["images"]:
-        status.append(f'{stats["images"]} kép')
-    minutes = short_minutes(stats["words"])
-    if minutes:
-        status.append(minutes)
-    parts.append(f'<div class="ct-card-status">{_esc(" · ".join(status))}</div>')
+        elif str(unit.get("working_title") or "").strip():
+            # Cím nélkül a kártya címe már maga a gondolat eleje.
+            thought = unit_thought(copy, unit).strip()
+            if thought:
+                parts.append(f'<div class="ct-card-key">{_esc(thought)}</div>')
+    status = short_minutes(stats["words"]) or "még nincs megírva"
+    parts.append(f'<div class="ct-card-status{" is-open" if not stats["words"] else ""}">{_esc(status)}</div>')
     chips = _chips(turn=stats["turn"], gospel=stats["gospel"])
     if details:
-        motif_names = {m["id"]: m["name"] for m in copy.get("motifs", [])}
-        motif = motif_names.get(unit.get("main_motif_id", ""))
-        if motif:
-            chips += f'<span class="ct-chip motif">◆ {_esc(motif)}</span>'
+        for name in _card_motifs(copy, unit):
+            chips += f'<span class="ct-chip motif">◆ {_esc(name)}</span>'
     if chips:
         parts.append(f'<div class="ct-chips">{chips}</div>')
     parts.append("</div>")
@@ -396,7 +481,7 @@ def arc_bar_html(copy: Mapping[str, Any]) -> str:
     if not layout["units"]:
         return ""
     segs = "".join(
-        f'<div class="ct-arc-seg" style="flex:{row["width"]:.3f} 1 0" title="{_esc(_unit_label(i, row["unit"]))}">{i}</div>'
+        f'<div class="ct-arc-seg" style="flex:{row["width"]:.3f} 1 0" title="{_esc(card_title(copy, i, row["unit"]))}">{i}</div>'
         for i, row in enumerate(layout["units"], start=1)
     )
     labels = {"turn": "Fordulat", "gospel": "Örömhír"}
@@ -431,6 +516,7 @@ def curve_html(copy: Mapping[str, Any]) -> tuple[str, int, int]:
     if not scenes:
         return "", 0, 0
     xs = layout["scene_x"]
+    unit_titles = {u["id"]: card_title(copy, i, u) for i, u in enumerate(copy.get("units", []), start=1)}
     grid = "".join(
         f'<line x1="0" x2="100" y1="{_tension_y(level):.1f}" y2="{_tension_y(level):.1f}" '
         'stroke="rgba(82,97,108,.16)" stroke-width="1" vector-effect="non-scaling-stroke"/>'
@@ -442,7 +528,7 @@ def curve_html(copy: Mapping[str, Any]) -> tuple[str, int, int]:
     for scene in scenes:
         x = xs.get(scene["id"], 0.0)
         level = scene.get("tension") or 0
-        title = str(scene.get("title") or "").strip() or "Cím nélküli jelenet"
+        title = str(scene.get("title") or "").strip() or unit_titles.get(scene["unit_id"], "")
         role = scene_role_label(scene)
         if not level:
             unset.append(
@@ -490,6 +576,13 @@ def curve_html(copy: Mapping[str, Any]) -> tuple[str, int, int]:
     return html, set_count, len(scenes)
 
 
+def _opening(segments: Iterable[Mapping[str, Any]], words: int = 18) -> str:
+    parts = " ".join(str(g.get("text") or "") for g in segments).split()
+    if not parts:
+        return ""
+    return f'<p class="ct-tl-line">{_esc(" ".join(parts[:words]))}{" …" if len(parts) > words else ""}</p>'
+
+
 def timeline_html(copy: Mapping[str, Any]) -> str:
     """Történetív: vázlatpontok → jelenetek rövid címmel, szereppel és a
     megjelölt mondatokkal."""
@@ -514,7 +607,8 @@ def timeline_html(copy: Mapping[str, Any]) -> str:
             unit_gospel = unit_gospel or any(g.get("gospel") for g in segments)
             words = sum(word_count(g.get("text", "")) for g in segments)
             has_image = any(g.get("is_image") for g in segments)
-            title = str(scene.get("title") or "").strip() or "Cím nélküli jelenet"
+            title = str(scene.get("title") or "").strip()
+            opening = "" if lines else _opening(segments)
             extra = ""
             role = scene_role_label(scene)
             if role:
@@ -525,17 +619,17 @@ def timeline_html(copy: Mapping[str, Any]) -> str:
             scene_items.append(
                 '<li class="ct-tl-scene">'
                 f'<div class="ct-tl-scene-title">{_esc(title)} {_chips(image=has_image)}{extra} {meta}</div>'
-                f'{"".join(lines)}</li>'
+                f'{opening}{"".join(lines)}</li>'
             )
         classes = "ct-tl-unit" + (" has-turn" if unit_turn else "") + (" has-gospel" if unit_gospel and not unit_turn else "")
         body = (
             f'<ul class="ct-tl-scenes">{"".join(scene_items)}</ul>'
             if scene_items
-            else '<div class="ct-tl-muted">Ehhez a ponthoz még nincs jelenet.</div>'
+            else '<div class="ct-tl-muted">még nincs megírva</div>'
         )
         items.append(
             f'<li class="{classes}"><div class="ct-tl-head"><span class="num">{index}.</span>'
-            f'{_esc(_unit_label(index, unit))}</div>{body}</li>'
+            f'{_esc(card_title(copy, index, unit))}</div>{body}</li>'
         )
     return f'<ol class="ct-timeline">{"".join(items)}</ol>'
 
@@ -548,8 +642,10 @@ AUTO_MARK_LABELS: dict[str, str] = {"first": "Megjelenik", "return": "Visszatér
 
 
 def _occurrence_html(occurrence: Mapping[str, Any], scene_titles: Mapping[str, str]) -> str:
-    appearance = str(occurrence.get("appearance") or "").strip() or "megjelenik"
+    appearance = str(occurrence.get("appearance") or "").strip()
     meaning = str(occurrence.get("meaning") or "").strip()
+    if not appearance and not meaning:
+        return '<div class="ct-dot" role="img" aria-label="megjelenik"></div>'
     scene = scene_titles.get(occurrence.get("scene_id"), "")
     prefix = f"<strong>{_esc(scene)}:</strong> " if scene else ""
     return (
@@ -586,7 +682,7 @@ def grid_html(copy: Mapping[str, Any], *, focus_motif_id: str = "") -> str:
         return ""
     focus = focus_motif_id if any(m["id"] == focus_motif_id for m in motifs) else ""
     head = "".join(
-        f'<th scope="col">{i}. {_esc(_unit_label(i, u))}</th>' for i, u in enumerate(units, start=1)
+        f'<th scope="col">{i}. {_esc(card_title(copy, i, u))}</th>' for i, u in enumerate(units, start=1)
     )
     scene_titles = {s["id"]: str(s.get("title") or "").strip() for s in copy.get("scenes", [])}
     rows = []
@@ -595,7 +691,7 @@ def grid_html(copy: Mapping[str, Any], *, focus_motif_id: str = "") -> str:
         cells = []
         steps = []
         for index, entry in enumerate(motif_track(copy, motif["id"]), start=1):
-            label = f'<span class="ct-path-unit">{index}. {_esc(_unit_label(index, entry["unit"]))}</span>'
+            label = f'<span class="ct-path-unit">{index}. {_esc(card_title(copy, index, entry["unit"]))}</span>'
             occurrences = entry["occurrences"]
             if not occurrences:
                 cells.append('<td class="is-empty">·</td>')
@@ -630,7 +726,7 @@ def motif_path_html(copy: Mapping[str, Any], motif_id: str) -> str:
         steps.append(
             f'<div class="ct-mpath-step{" on" if on else ""}">'
             f'<span class="ct-mpath-node" aria-hidden="true"></span>'
-            f'<div class="ct-mpath-unit">{index}. {_esc(_unit_label(index, entry["unit"]))}</div>{chips}</div>'
+            f'<div class="ct-mpath-unit">{index}. {_esc(card_title(copy, index, entry["unit"]))}</div>{chips}</div>'
         )
     return f'<div class="ct-mpath" role="list" aria-label="A motívum útja">{"".join(steps)}</div>'
 

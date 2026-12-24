@@ -1,12 +1,11 @@
 """Vágóasztal — az egységes homiletikai Mentor panelje.
 
-Mind a négy nézetben ugyanaz az egy „Mentor” gomb (üzemeltetői
+Mind a három nézetben ugyanaz az egy „Mentor” gomb (üzemeltetői
 bekapcsolás után, D9), amely helyben lenyíló panelt nyit. A panelnek
 nincs saját választója: azt nézi, ami a lelkész előtt van.
 
-- Jelenetek: a kártyasoron kijelölt vázlatpont;
-- Történetív: a teljes elmondandó szöveg;
-- Képrács: a kiemelt motívum;
+- Szerkesztés: a kijelölt kártya elmondandó szövege;
+- Áttekintés: a teljes elmondandó szöveg, kiemelt motívumnál annak az útja;
 - Halláspróba: pontosan az éppen látható szöveg.
 
 A megnyitás helyi művelet. Az összecsukott előnézet szó szerint azt
@@ -68,9 +67,9 @@ DEMO_KEY = "ct_mentor_demo_choice"  # csak tesztekhez, felület nincs hozzá
 
 # Mi nem kerül át soha — az előnézet alján, hogy a lelkész lássa.
 NEVER_SENT_NOTE = (
-    "Nem kerül át: a megjegyzéseid, a forráshelyek, az eredetjelölés, a munkacímek, a kulcsmondat, "
-    "a jelenetek jegyzete, nézőpontja és érzékelhető részlete, a motívumok leírása, "
-    "a próbák feljegyzései és a többi munkapéldány."
+    "Nem kerül át: az „Amit szeretnék elmondani” mező, a jegyzeteid és megjegyzéseid, a forráshelyek, "
+    "az eredetjelölés, a kártyák címe, a kulcsmondat, a nézőpont és az érzékelhető részlet, "
+    "a motívumok leírása, a próbák feljegyzései és a többi változat."
 )
 
 _STATUS_CLASS: dict[str, str] = {
@@ -250,7 +249,7 @@ def _scope_label(copy: Mapping[str, Any], view: str) -> str:
     subject = current_subject(copy, view)
     if view == VIEW_SCENES:
         number = next((i for i, u in enumerate(copy.get("units", []), start=1) if u["id"] == subject.unit_id), 0)
-        return f"{_article(number)} {number}. vázlatpont szövegét nézi" if number else "a kijelölt vázlatpontot nézi"
+        return f"{_article(number)} {number}. kártya szövegét nézi" if number else "a kijelölt kártyát nézi"
     if view == VIEW_ARC:
         return "a teljes beszéd ívét nézi"
     if view == VIEW_GRID:
@@ -258,14 +257,13 @@ def _scope_label(copy: Mapping[str, Any], view: str) -> str:
         return f"a „{name}” motívum útját nézi" if name else "egy kiemelt motívum útját nézi"
     if subject.scene_id:
         for number, unit in enumerate(copy.get("units", []), start=1):
-            for index, scene in enumerate(scenes_for_unit(copy, unit["id"]), start=1):
-                if scene["id"] == subject.scene_id:
-                    return f"{_article(number)} {number}. vázlatpont {index}. jelenetét nézi, ahogyan most látszik"
+            if any(scene["id"] == subject.scene_id for scene in scenes_for_unit(copy, unit["id"])):
+                return f"{_article(number)} {number}. kártya szövegét nézi, ahogyan most látszik"
     return "a próba látható szövegét nézi"
 
 
 def _article(number: int) -> str:
-    return "az" if number in (1, 5) else "a"  # legfeljebb 40 vázlatpont van
+    return "az" if number in (1, 5) else "a"  # legfeljebb 40 kártya van
 
 
 def _verse_range(request: MentorRequest) -> str:

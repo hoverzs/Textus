@@ -74,14 +74,14 @@ STALENESS_STALE = "stale"
 BLOCK_MESSAGES: dict[str, str] = {
     "module_unavailable": "A mentor ebben a nézetben most nem érhető el.",
     "intent_unknown": "Ez a kérés itt nem választható.",
-    "unit_empty": "Ennél a vázlatpontnál még nincs elmondható szöveg. Írj egy részletet, és utána kérdezheted a mentort.",
-    "sermon_empty": "Még nincs elmondható szöveg. Írj legalább egy részletet a Jelenetek nézetben.",
-    "motif_missing": "Emelj ki egy motívumot a rácsban, és a mentor annak az útját nézi meg.",
+    "unit_empty": "Ezen a kártyán még nincs elmondható szöveg. Írj az „Ahogyan elmondanám” mezőbe, és utána kérdezheted a mentort.",
+    "sermon_empty": "Még nincs elmondható szöveg. Írj legalább egy kártyán az „Ahogyan elmondanám” mezőbe.",
+    "motif_missing": "Emelj ki egy motívumot az Áttekintésben, és a mentor annak az útját nézi meg.",
     "motif_empty": "Ennek a motívumnak az előfordulásainál még nincs elmondható szöveg.",
     "rehearsal_empty": (
-        "Ebben a próbában most nincs felolvasható szöveg. Mutass meg egy részletet, vagy válassz másik jelenetet."
+        "Ebben a próbában most nincs felolvasható szöveg. Mutass meg egy elrejtett részt, vagy válassz másik kártyát."
     ),
-    "too_large": "Ez a szöveg egyszerre túl hosszú a mentornak. Nézd meg vázlatpontonként a Jelenetek nézetben.",
+    "too_large": "Ez a szöveg egyszerre túl hosszú a mentornak. Nézd meg kártyánként a Szerkesztés nézetben.",
 }
 # Bibliai szöveg nélkül is kérdezhető a mentor; a lelkész ezt látja mellette.
 BIBLE_NOTES: dict[str, str] = {
@@ -90,7 +90,7 @@ BIBLE_NOTES: dict[str, str] = {
     "multi_chapter": "A több fejezetre kiterjedő szakaszt a mentor még nem tudja versenként azonosítani.",
     "no_numbered_verses": "A betöltött bibliai szövegben nincsenek versszámok.",
     "no_verses_selected": (
-        "A betöltött szakasz hosszú. Adj meg igehelyet a vázlatpontnál, és a mentor azokat a verseket kapja meg."
+        "A betöltött szakasz hosszú. Adj meg igehelyet a kártya további beállításainál, és a mentor azokat a verseket kapja meg."
     ),
 }
 
@@ -343,6 +343,16 @@ def _refs_equivalent(a: str, b: str) -> bool:
     return a.casefold() == b.casefold()
 
 
+def passage_belongs_to_reference(bible: BibleInput) -> bool:
+    """Hamis, ha a betöltött szöveg egy korábbi igehelyhez tartozik."""
+    return bool(
+        bible.is_manual
+        or not bible.reference
+        or not bible.fetched_reference
+        or _refs_equivalent(bible.reference, bible.fetched_reference)
+    )
+
+
 def _verse_label(parsed: ParsedReference | None, number: int) -> str:
     if parsed is None:
         return f"{number}. vers"
@@ -361,12 +371,7 @@ class _BibleState:
 def _inspect_bible(bible: BibleInput) -> _BibleState:
     if not bible.passage_text.strip():
         return _BibleState(block="no_bible_text")
-    if (
-        not bible.is_manual
-        and bible.reference
-        and bible.fetched_reference
-        and not _refs_equivalent(bible.reference, bible.fetched_reference)
-    ):
+    if not passage_belongs_to_reference(bible):
         return _BibleState(block="reference_mismatch")
     if _CHAPTER_RANGE_RE.search(bible.reference or ""):
         return _BibleState(block="multi_chapter")
@@ -670,6 +675,15 @@ def _with_bible(request: MentorRequest, bible: BibleInput, candidates: tuple[str
     )
 
 
+def with_bible_and_stamp(request: MentorRequest, bible: BibleInput, candidates: tuple[str, ...]) -> MentorRequest:
+    """Versek és lenyomatok egy máshol összeállított kéréshez (MI-segéd).
+
+    Itt az azonosító maga a versszám („v33” a 33. vers): egy kérésben egy
+    fejezet állhat, így egyértelmű, és nem téveszthető össze a sorszámmal."""
+    request = _with_bible(request, bible, candidates)
+    return _finish(replace(request, verses=tuple(replace(v, id=f"v{v.number}") for v in request.verses)))
+
+
 def _finish(request: MentorRequest) -> MentorRequest:
     """Lenyomatok és méret — a tényleges kérésanyagból."""
     text_payload = {
@@ -727,4 +741,5 @@ __all__ = [
     "scope_builders",
     "sentence_spans",
     "split_sentences",
+    "with_bible_and_stamp",
 ]
