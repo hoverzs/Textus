@@ -30,6 +30,7 @@ a szerkezetet (külön modulban), az adatréteg nem hív MI-t.
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
 from typing import Any, Callable, Iterable, Mapping, MutableMapping
@@ -54,6 +55,13 @@ MAX_REHEARSALS = 60
 
 # Az „Amit szeretnék elmondani” bejegyzéseinek kulcsa a `source.units`-ban.
 THOUGHT_PREFIX = "thought:"
+# A 2026-12-23-i kiadás a `source.units` listát MAX_UNITS elemnél levágja. Ami
+# nem fér bele, az csomagban áll: a lista végén egy-egy `packed:` bejegyzés
+# szövege több bejegyzést hordoz JSON-ként. A méret a projektmentés
+# szöveghatára (100 000 karakter) alatt marad.
+PACKED_PREFIX = "packed:"
+MAX_PACKED_CHARS = 90_000
+PACKED_TITLE = "További szövegek (a Vágóasztal újabb változata mutatja)"
 
 # Választható eredetjelölések (csak a lelkésznek szólnak).
 SEGMENT_ORIGINS: tuple[str, ...] = (
@@ -176,10 +184,57 @@ def is_thought_key(key: Any) -> bool:
     return _as_str(key).startswith(THOUGHT_PREFIX)
 
 
+def _unpack(units: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """A tárolt bejegyzések, a csomagok tartalmával együtt. Az olvashatatlan
+    csomag változatlanul megmarad."""
+    out: list[dict[str, str]] = []
+    for unit in units:
+        inner: list[dict[str, str]] = []
+        if _as_str(unit.get("source_key")).startswith(PACKED_PREFIX):
+            try:
+                items = json.loads(unit["text"])
+            except (ValueError, RecursionError):
+                items = None
+            if isinstance(items, list):
+                inner = [u for u in map(_normalize_source_unit, items) if u is not None]
+        out.extend(inner or [dict(unit)])
+    return out
+
+
+def _pack(entries: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Legfeljebb MAX_UNITS bejegyzés; a többlet a lista végéről csomagba kerül."""
+    if len(entries) <= MAX_UNITS:
+        return entries
+    texts = [json.dumps(entry, ensure_ascii=False) for entry in entries]
+    small = [i for i, text in enumerate(texts) if len(text) + 2 <= MAX_PACKED_CHARS]
+    for count in range(1, MAX_UNITS + 1):
+        chosen = small[-(len(entries) - MAX_UNITS + count) :]
+        groups: list[list[str]] = []
+        size = MAX_PACKED_CHARS
+        for index in chosen:
+            size += len(texts[index]) + 2
+            if size > MAX_PACKED_CHARS:
+                groups.append([])
+                size = len(texts[index]) + 2
+            groups[-1].append(texts[index])
+        packed = set(chosen)
+        if len(entries) - len(packed) + len(groups) <= MAX_UNITS:
+            return [e for i, e in enumerate(entries) if i not in packed] + [
+                {"source_key": f"{PACKED_PREFIX}{n}", "title": PACKED_TITLE, "text": f"[{', '.join(group)}]"}
+                for n, group in enumerate(groups, start=1)
+            ]
+    return entries
+
+
+def source_entries(source: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Az eredeti vázlategységek és a saját gondolatok, kicsomagolva."""
+    units = source.get("units")
+    return _unpack(units) if isinstance(units, list) else []
+
+
 def original_source_units(source: Mapping[str, Any]) -> list[dict[str, str]]:
     """A vázlatból másolt, változatlan egységek (a saját gondolatok nélkül)."""
-    units = source.get("units") if isinstance(source.get("units"), list) else []
-    return [u for u in units if not is_thought_key(u.get("source_key"))]
+    return [u for u in source_entries(source) if not is_thought_key(u.get("source_key"))]
 
 
 def normalize_source_snapshot(raw: Any) -> dict[str, Any]:
@@ -189,14 +244,15 @@ def normalize_source_snapshot(raw: Any) -> dict[str, Any]:
     model = _as_str(data.get("model"))
     layer = _as_str(data.get("layer"))
     units_raw = data.get("units") if isinstance(data.get("units"), list) else []
-    units = [u for u in (_normalize_source_unit(item) for item in units_raw) if u is not None]
+    units = _unpack(u for u in map(_normalize_source_unit, units_raw) if u is not None)
+    originals = [u for u in units if not is_thought_key(u["source_key"])]
+    thoughts = [u for u in units if is_thought_key(u["source_key"])]
     return {
         "model": model if model in SOURCE_MODELS else "",
         "layer": layer if layer in SOURCE_LAYERS else "",
         "fingerprint": _as_str(data.get("fingerprint")),
         "reference": _as_str(data.get("reference")),
-        "units": original_source_units({"units": units})[:MAX_UNITS]
-        + [u for u in units if is_thought_key(u["source_key"])][:MAX_UNITS],
+        "units": _pack(originals[:MAX_UNITS] + thoughts[:MAX_UNITS]),
     }
 
 
@@ -624,7 +680,7 @@ def delete_unit(session_state: MutableMapping[str, Any], copy_id: str, unit_id: 
     copy["scenes"][:] = [s for s in copy["scenes"] if s["unit_id"] != unit_id]
     copy["segments"][:] = [g for g in copy["segments"] if g["scene_id"] not in scene_ids]
     copy["occurrences"][:] = [o for o in copy["occurrences"] if o["unit_id"] != unit_id]
-    _drop_thought(copy, unit_id)
+    _put_thought(copy, unit_id, None)
 
 
 def append_source_units(
@@ -647,16 +703,18 @@ def append_source_units(
     new_units = _checked_source_units(units, taken=len(copy["units"]))
     new_id = id_factory or _new_id
     copy["source"].update({"model": model, "layer": layer, "fingerprint": fingerprint})
-    copy["source"]["units"] = new_units + copy["source"]["units"]
+    copy["source"]["units"] = _pack(new_units + source_entries(copy["source"]))
     copy["units"].extend(_new_unit(new_id(), u["source_key"], u["title"]) for u in new_units)
 
 
 # --- „Amit szeretnék elmondani” ------------------------------------------------
 
 
-def _drop_thought(copy: dict[str, Any], unit_id: str) -> None:
+def _put_thought(copy: dict[str, Any], unit_id: str, entry: dict[str, str] | None) -> None:
+    """A kártya saját gondolatának cseréje; None esetén törlése."""
     key = THOUGHT_PREFIX + unit_id
-    copy["source"]["units"][:] = [u for u in copy["source"]["units"] if u["source_key"] != key]
+    kept = [u for u in source_entries(copy["source"]) if u["source_key"] != key]
+    copy["source"]["units"] = _pack(kept + ([entry] if entry else []))
 
 
 def original_text(copy: Mapping[str, Any], unit: Mapping[str, Any]) -> str:
@@ -671,7 +729,7 @@ def unit_thought(copy: Mapping[str, Any], unit: Mapping[str, Any]) -> str:
     """Az „Amit szeretnék elmondani” szövege: a saját változat, ennek
     hiányában az eredeti vázlatszöveg."""
     key = THOUGHT_PREFIX + str(unit.get("id"))
-    for entry in copy.get("source", {}).get("units", []):
+    for entry in source_entries(copy.get("source", {})):
         if entry.get("source_key") == key:
             return entry["text"]
     return original_text(copy, unit)
@@ -682,11 +740,8 @@ def set_unit_thought(session_state: MutableMapping[str, Any], copy_id: str, unit
     unit = _find(copy["units"], unit_id, "kártya")
     original = original_text(copy, unit)
     clean = _checked_text(text, max(MAX_SEGMENT_CHARS, len(original)), "Gondolat")
-    _drop_thought(copy, unit_id)
-    if clean != original:
-        copy["source"]["units"].append(
-            {"source_key": THOUGHT_PREFIX + unit_id, "title": _as_str(unit.get("working_title")), "text": clean}
-        )
+    entry = {"source_key": THOUGHT_PREFIX + unit_id, "title": _as_str(unit.get("working_title")), "text": clean}
+    _put_thought(copy, unit_id, entry if clean != original else None)
 
 
 # --- egy kártya egy szövege -----------------------------------------------------
@@ -1137,8 +1192,6 @@ def scene_role_label(scene: Mapping[str, Any]) -> str:
 
 def storage_usage(table: Mapping[str, Any], copy: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     """Mennyire közelít a munkapéldány a mentési korlátokhoz."""
-    import json
-
     rows: list[dict[str, Any]] = []
     if copy is not None:
         for key, label, limit in (

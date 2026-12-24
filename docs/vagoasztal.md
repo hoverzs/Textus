@@ -30,7 +30,7 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 - **Mentési korlátok.** A projektmentés szűrője 200 listaelem / 200 kulcs / 12 szint felett szó nélkül vág, és eldobja a tiltott részletet tartalmazó kulcsokat (pl. `token`). Ezért a modell lapos és listás, a korlátokat (`MAX_*`) pedig maga az adatmodell érvényesíti.
 - **Régi projektek.** A `normalize_cutting_table(None)` eredménye determinisztikus, így a mezőt nem ismerő projekt sem jelez hamis módosítást.
 - **Visszaállás régebbi telepítésre** elveszítheti a munkapéldányokat. A régi engedélyezőlista eldobja a `cutting_table` kulcsot, és a következő mentés felülírja a projektet.
-- **Visszaállás a 2026-12-23-i változatra** nem jár adatvesztéssel, mert nincs új tárolt mező: az „Amit szeretnék elmondani” szövege a forráspillanatkép `thought:<kártya>` kulcsú sorában él. Kivétel: ha a vázlatpontok és az átírt gondolatok együtt meghaladják a 40-et, a régi változat a többletet levágja.
+- **Visszaállás a 2026-12-23-i változatra** nem jár adatvesztéssel, mert nincs új tárolt mező: az „Amit szeretnék elmondani” szövege a forráspillanatkép `thought:<kártya>` kulcsú sorában él. Az a változat a forráslistát 40 bejegyzésnél levágja, ezért a többlet a lista végén, `packed:` kulcsú bejegyzésekbe csomagolva áll (`_pack`, `_unpack`). A régi változat ezt nem mutatja, de mentéskor megőrzi. Teszt: `tests/test_cutting_table_rollback.py`.
 
 ## Fázisok
 
@@ -39,7 +39,7 @@ Bekötés: `app.py` (mód, választó, megjelenítési ág, betöltés, „Új m
 3. **Elkészült:** védett átadás az Íróasztalra, külön előnézet nélkül (lásd lent).
 4. **Elkészült (egyszerűsítés, 1. szakasz):** ötletdoboz, kétmezős kártya, három nézet.
 5. **Elkészült helyben (2. szakasz):** kapcsolatkereső ötletmotor, „Előző” gomb, elhagyható mintapélda, beszélgetés az MI-vel, mintaválaszokkal. A 12 üzenetes élő próba 2026. december 24-én lefutott. A `HELPER_LIVE_READY` kapcsoló hamis, ezért a mező élő módú kiadásban nem jelenik meg.
-6. **Kiadás előtt kötelező:** a beszélgetés bekapcsolásának külön jóváhagyása, és a visszaállításkor lehetséges adatvesztés rendezése (40-nél több saját gondolat és vázlatpont együtt).
+6. **Kiadás előtt kötelező:** a beszélgetés bekapcsolásának külön jóváhagyása. A visszaállításkor lehetséges adatvesztés (40-nél több vázlatpont és saját gondolat együtt) megszűnt.
 
 ## Ötletdoboz
 
