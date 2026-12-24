@@ -2,8 +2,8 @@
 
 Megnyitáskor azonnal mutat egy ötletet a projektben már meglévő anyagból
 (`cutting_table_ideas`). Nem kér adatot, nem hív MI-t, és a projektbe semmit
-sem ír: a lapozás állása csak munkamenet-kulcs (`_ct_*`). Az MI-segéd
-(`cutting_table_helper_ui`) a doboz alján, külön gombra indul.
+sem ír: a lapozás állása csak munkamenet-kulcs (`_ct_*`). Az MI-beszélgetés
+(`cutting_table_helper_ui`) a doboz alján, elküldött üzenetre indul.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ IDEA_STATE_KEY = "_ct_ideas"
 IDEA_NEXT_KEY = "ct_idea_next"
 IDEA_BACK_KEY = "ct_idea_back"
 MAX_TRAIL = 40
+IMAGINED = "Képzeletbeli jelenet, a bibliai szövegben nincs benne. A szószéken is jelezd: „Elképzelem, hogy…”"
 
 _CARD_VERSES_RE = re.compile(r"\d+\s*[,:]\s*(\d+)(?:\s*[–-]\s*(\d+))?(?!\s*[,:]\s*\d)")
 
@@ -212,9 +213,10 @@ def idea_html(idea: Idea) -> str:
             f'<p>{escape(idea.example)}</p><span class="ct-idea-kind">{escape(idea.example_kind)}</span></details>'
         )
         own = " A mintapélda a Textus sajátja."
+    imagined = f'<span class="ct-idea-imagined">{IMAGINED}</span>' if idea.imagined else ""
     return (
         f'<div class="ct-idea"><div class="ct-idea-title">{escape(idea.title)}</div>'
-        f'<div class="ct-idea-body">{anchor}<p class="ct-idea-advice">{escape(idea.advice)}</p></div>{example}</div>'
+        f'<div class="ct-idea-body">{anchor}<p class="ct-idea-advice">{escape(idea.advice)}{imagined}</p></div>{example}</div>'
         f'<div class="ct-idea-source">{escape(basis.rstrip("."))}.{own}</div>'
     )
 
@@ -260,7 +262,7 @@ def render_idea_box(copy: Mapping[str, Any], generate_fn: Callable[..., Any] | N
         if not ctx.verses:
             st.caption("Ha betöltöd az igeszakasz szövegét, az ötletek ahhoz igazodnak.")
         if render_helper(copy, uid, ctx, ideas, idea, generate_fn):
-            settle(uid)  # amihez kidolgozást kért, az a választott ötlet
+            settle(uid)  # amiről beszélgetni kezdett, az a választott ötlet
 
 
 __all__ = [

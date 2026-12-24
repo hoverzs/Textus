@@ -87,7 +87,7 @@ def test_engine_has_no_network_ai_or_ui_dependency():
     names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     names |= {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert names <= {
-        "__future__", "cutting_table_relations", "re", "tomllib", "unicodedata", "zlib", "collections", "dataclasses", "functools", "pathlib", "typing",
+        "__future__", "cutting_table_draft", "cutting_table_relations", "re", "tomllib", "unicodedata", "zlib", "collections", "dataclasses", "functools", "pathlib", "typing",
     }
 
 
@@ -491,7 +491,7 @@ def test_a_spoken_voice_comes_before_the_wind():
     sounds = [i for i in suggest(_ctx(text)) if i.method == "hallhato"]
     assert sounds[0].place == "2. vers" and "„hang”" in sounds[0].advice
     only_wind = next(i for i in suggest(_ctx("1 Nagy szél támadt a hegyen.\n2 Péter megállt.")) if i.method == "hallhato")
-    assert "mit tesz" in only_wind.advice and "csendet" not in only_wind.advice
+    assert "mit tesz" in only_wind.advice.casefold() and "csendet" not in only_wind.advice
 
 
 def test_following_a_movement_does_not_name_a_hand():
@@ -511,3 +511,70 @@ def test_john_never_names_the_mother_of_jesus():
 
     assert viewpoints("JHN") and not any("Mária" in f"{i.anchor}{i.advice}" for i in viewpoints("JHN"))
     assert any("Mária" in i.anchor for i in viewpoints("LUK"))  # máshol a név marad
+
+
+# --- kreatív műhely: több irány, képzelet, képszegény szakaszok --------------------------
+
+
+LETTER = """1 A hit nem a mi érdemünk, és nem a mi művünk.
+2 Mert a hit ajándék, és aki kapta, nem dicsekedhet vele.
+3 Ezért a törvény sem ellensége a hitnek.
+4 Tudjuk ugyanis, hogy az ígéret megelőzi a törvényt.
+5 Így mindenki ugyanabból él."""
+
+
+def _versions(method) -> list:
+    entry = method["tanacs"]
+    return entry if isinstance(entry, list) else [entry]
+
+
+def test_every_method_opens_its_foothold_from_more_than_one_side():
+    assert len(engine.methods()) == 36
+    for name, method in engine.methods().items():
+        texts = [v["szoveg"] if isinstance(v, dict) else v for v in _versions(method)]
+        assert len(texts) >= 2 and len(set(texts)) == len(texts), name
+        assert any("?" in text for text in texts), name
+
+
+def test_two_ideas_of_the_same_method_speak_differently():
+    pairs = {}
+    for idea in suggest(_ctx()):
+        pairs.setdefault(idea.method, []).append(idea)
+    doubles = [ideas for ideas in pairs.values() if len(ideas) == 2 and not any(i.id.startswith("igehely") for i in ideas)]
+    assert doubles
+    for one, other in doubles:
+        start = lambda i: i.advice.replace(i.word, "").split()[:3]  # noqa: E731
+        assert start(one) != start(other), (one.advice, other.advice)
+
+
+def test_the_advice_does_not_change_while_the_pastor_is_writing():
+    before = {i.id: i.advice for i in suggest(_ctx())}
+    for spoken in ("Valaki kopog.", "Péter szeretete és hite."):
+        for idea in suggest(_ctx(thought="A kopogás", spoken=spoken)):
+            if idea.id in before and not idea.own:
+                assert idea.advice == before[idea.id]
+
+
+def test_an_imagined_scene_is_marked_and_scripture_is_not():
+    from cutting_table_idea_ui import idea_html
+
+    ideas = suggest(_ctx()) + suggest(_ctx(ECHO))
+    imagined = next(i for i in ideas if i.imagined)
+    plain = next(i for i in ideas if not i.imagined)
+    assert "Képzeletbeli jelenet, a bibliai szövegben nincs benne." in idea_html(imagined)
+    assert "Képzeletbeli jelenet" not in idea_html(plain)
+
+
+def test_a_passage_without_images_gets_thoughts_instead_of_forced_pictures():
+    ideas = suggest(IdeaContext(reference="Próba 1,1–5", book="ROM", chapter=1, verses=split_verses(LETTER)))
+    assert ideas[0].title == "Kép nélkül is megszólal" and "nem is kell képet erőltetned rá" in ideas[0].advice
+    assert {i.method for i in ideas if i.situation == "keves_kep"} == set(engine.GENERAL_METHODS)
+    assert not any(i.method == "lathato" for i in ideas) and not any(i.imagined for i in ideas if i.situation)
+    methods = [i.method for i in ideas]
+    assert len(methods) == len(set(methods))
+
+
+def test_a_scene_or_a_comparison_is_never_called_imageless():
+    simile = LETTER.replace("5 Így mindenki ugyanabból él.", "5 A hit olyan, mint a kovász a tésztában.")
+    for text in (STORY, ECHO, simile):
+        assert not any(i.situation == "keves_kep" for i in suggest(_ctx(text)))

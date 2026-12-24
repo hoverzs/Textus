@@ -8,14 +8,14 @@
 #
 # szabaly: mit tegyünk · hatar: mikor nem való, vagy hol kell megállni.
 # A helyi módszerek a `kartya` mezővel hivatkoznak rájuk (modszerek.toml); az
-# MI-segéd mindig csak a kiválasztott ötlet kártyáját kapja meg.
+# MI mindig csak a látható ötlet kártyáját kapja meg.
 
 [reszlet]
 cim = "Egyetlen részlet"
 forras = "konyv"
 oldal = "174–175. és 202–205. o."
 szabaly = "Egyetlen megfigyelhető részletből indulj, elsőként az igéből. Előbb legyen látható, csak utána értelmezd."
-hatar = "Ha a részlethez olyasmit kellene hozzáképzelni, amit az ige nem mond, maradj a kimondott szavaknál."
+hatar = "Amit az ige nem mond el a részletről, azt jelzetten elképzeltként vagy kérdésként add hozzá."
 
 [mozdulat]
 cim = "Mozdulat a jelző helyett"
@@ -29,14 +29,14 @@ cim = "Ami hallatszik"
 forras = "konyv"
 oldal = "178–179. és 202–205. o."
 szabaly = "Figyelj arra, mi szólal meg, ki hallja, és mi történik a hang után."
-hatar = "Azt a hangot vagy csendet, amelyet az ige nem említ, legfeljebb kérdésként vesd fel, tényként soha. A szereplők ki nem mondott gondolatából ne legyen párbeszéd."
+hatar = "Az igében nem említett hang, csend vagy párbeszéd maradjon jelzetten elképzelt."
 
 [nezopont]
 cim = "Valaki más helyéről"
 forras = "konyv"
 oldal = "37–42. o."
 szabaly = "Mondd el ugyanazt a pillanatot annak a helyéről, akiről kevesebb szó esik: mit lát, mit hall, mikor tudja meg."
-hatar = "Isten és Jézus helyéről ne beszélj. A szereplőnek ne írj belső monológot, amiről az ige hallgat, az maradjon kérdés."
+hatar = "Isten és Jézus helyéről ne beszélj. Más szereplő gondolata és szava lehet jelzetten elképzelt."
 
 [megszolitas]
 cim = "Kinek szól a mondat?"
@@ -96,7 +96,7 @@ hatar = "Ne nevezd ellentétnek, amit az ige egymás mellé rendel."
 cim = "Látható és láthatatlan"
 forras = "textus"
 szabaly = "Mondd el előbb, amit az ige láthatóan megmutat, és csak azután azt, ami egy képen nem látszana."
-hatar = "Amit az ige nem mutat meg, azt legfeljebb kérdésként vesd fel, bibliai tényként soha."
+hatar = "Amit az ige nem mutat meg, az maradjon kérdés vagy jelzetten elképzelt kép."
 
 [kozvetlen]
 cim = "Kép nélkül is elég"

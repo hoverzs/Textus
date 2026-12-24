@@ -390,24 +390,34 @@ def optional_call_kwargs(module: MentorModule) -> dict[str, Any]:
     return {"thinking_budget": module.thinking_budget, "allow_retries": False, "use_cache": False}
 
 
-def request_json(
+def request_text(
     generate_fn: Callable[..., Any], prompt: str, kwargs: Mapping[str, Any]
-) -> tuple[Any, str, tuple[str, ...]]:
-    """Pontosan egy hívás: (JSON-objektum, technikai kimenetel, hibakódok).
+) -> tuple[str, str, tuple[str, ...]]:
+    """Pontosan egy hívás: (szöveg, technikai kimenetel, hibakódok).
 
-    A kimenetel üres, ha a válasz értelmezhető volt; ismétlés soha. A mentor
-    és az ötletdoboz MI-segéde ugyanezen az úton hív."""
+    A kimenetel üres, ha jött válasz; ismétlés soha. A mentor és az
+    ötletdoboz beszélgetése ugyanezen az úton hív."""
     try:
         raw = generate_fn(prompt, **_supported_kwargs(generate_fn, kwargs))
     except MentorCallError as exc:
-        return None, exc.kind, ()
+        return "", exc.kind, ()
     except Exception:  # noqa: BLE001 — a felületnek mindenképp válasz kell, szöveg nélkül
-        return None, OUTCOME_ERROR, ()
+        return "", OUTCOME_ERROR, ()
     if not isinstance(raw, str) or not raw.strip():
-        return None, OUTCOME_INVALID, ("empty",)
+        return "", OUTCOME_INVALID, ("empty",)
     text = raw.strip()
     if text.startswith(("⚠️", "⏳")):
-        return None, _classify_provider_text(text), ()
+        return "", _classify_provider_text(text), ()
+    return text, "", ()
+
+
+def request_json(
+    generate_fn: Callable[..., Any], prompt: str, kwargs: Mapping[str, Any]
+) -> tuple[Any, str, tuple[str, ...]]:
+    """``request_text``, JSON-objektumként értelmezve."""
+    text, failure, codes = request_text(generate_fn, prompt, kwargs)
+    if failure:
+        return None, failure, codes
     obj = extract_json_object_strict_root(text)
     return (obj, "", ()) if obj is not None else (None, OUTCOME_INVALID, ("not_json",))
 

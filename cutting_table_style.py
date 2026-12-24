@@ -64,6 +64,7 @@ border:1px solid rgba(177,138,80,.5)!important;color:var(--tx-primary-deep)!impo
 .ct-idea-anchor q{font:italic 400 1.04rem/1.5 var(--tx-serif);color:var(--tx-primary-deep);quotes:"„" "”";}
 .ct-idea-anchor p{font:500 1rem/1.5 var(--tx-sans);color:var(--tx-primary-deep);margin:0;}
 .ct-idea p.ct-idea-advice{font:400 1rem/1.6 var(--tx-sans);color:var(--tx-text);margin:0;max-width:62ch;}
+.ct-idea-imagined{display:block;margin-top:8px;font:italic 400 0.86rem/1.45 var(--tx-sans);color:var(--tx-text-muted);}
 .ct-idea-example{margin-top:14px;background:var(--tx-surface-strong);border-radius:var(--tx-radius-md);padding:9px 14px;}
 .ct-idea-example summary{cursor:pointer;font:500 0.9rem/1.5 var(--tx-sans);color:var(--tx-primary-deep);}
 .ct-idea-example p{font:400 1.08rem/1.6 var(--tx-serif);color:var(--tx-text);margin:6px 0 6px;max-width:62ch;}

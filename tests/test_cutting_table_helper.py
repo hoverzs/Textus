@@ -1,4 +1,4 @@
-"""Vágóasztal — az ötletdoboz MI-segéde: kérés, előnézet, ellenőrzés, felület.
+"""Vágóasztal — beszélgetés az MI-vel: kérés, előnézet, idézetjelölés, felület.
 
 Hálózat nélkül: minden válasz előre megírt. A próbaszövegek kitalált mondatok.
 """
@@ -6,7 +6,6 @@ Hálózat nélkül: minden válasz előre megírt. A próbaszövegek kitalált m
 from __future__ import annotations
 
 import ast
-import json
 import re
 import socket
 from dataclasses import replace
@@ -21,7 +20,16 @@ from cutting_table_data import CUTTING_TABLE_KEY, normalize_cutting_table, unit_
 from cutting_table_helper_demo import demo_generate_fn
 from cutting_table_ideas import IdeaContext, current_version, method_cards, methods, split_verses, suggest
 from cutting_table_mentor_context import BibleInput
-from cutting_table_mentor_engine import TECHNICAL_MESSAGES, MentorCallError
+from cutting_table_mentor_engine import (
+    OUTCOME_INVALID,
+    OUTCOME_LIMIT,
+    OUTCOME_PROVIDER,
+    OUTCOME_TRUNCATED,
+    OUTCOME_WAIT,
+    TECHNICAL_MESSAGES,
+    MentorCallError,
+)
+from cutting_table_mentor_quotes import doubtful_parts
 from sermon_workshop_data import SERMON_WORKSHOP_KEY, get_default_sermon_workshop
 from tests.cutting_table_mentor_fixtures import MAIN_IDEA, PROBES, build_state, placeholder_passage
 
@@ -54,49 +62,39 @@ def _request(**overrides) -> helper.HelperRequest:
     return helper.build_helper_request(**values)
 
 
-def _response(**overrides) -> dict:
-    return {
-        "osszefugges": "Péter még csak kérdez, Anna pedig már az ajtónál áll. A gondolatod ebben a sorrendben látszik.",
-        "forrasok": ["v2", "v3"],
-        "hagyd_igy": False,
-        "valtozatok": [{"jelleg": "ige_szavaival", "szoveg": "Péter kopog. Anna nem faggatja. Kinyitja az ajtót."}],
-        "kartya": "r3",
-        "kartya_kapcsolat": "Ott ugyanez az ajtó már kifelé nyílik.",
-        "kep_hatara": None,
-        **overrides,
-    }
-
-
-def _ask(request=None, **overrides) -> helper.HelperOutcome:
-    raw = json.dumps(_response(**overrides), ensure_ascii=False)
-    return helper.ask_helper(request or _request(), lambda _p, **_k: raw)
+def _ask(answer: str, message: str = "Mondj három kezdést.", request=None) -> helper.Turn:
+    return helper.ask_helper(request or _request(), message, lambda _p, **_k: answer)
 
 
 # --- a kérés ------------------------------------------------------------------------
 
 
-def test_preview_is_exactly_the_prompt():
-    request = _request(insights=["Az ajtó belülről nyílik."], images=["Egy résnyire nyitott ajtó"])
-    prompt = helper.build_prompt(request)
+def _material(prompt: str) -> list[str]:
     body = prompt.split("--- ADAT KEZDETE ---\n")[1].split("\n--- ADAT VÉGE")[0]
+    return [line for line in body.split("\n") if line]
+
+
+def test_preview_is_exactly_the_prompt():
+    talk = (_ask("**1.** Az ajtó felől.\n\n> Valaki nyit."),)
+    request = _request(insights=["Az ajtó belülről nyílik."], images=["Egy résnyire nyitott ajtó"], turns=talk)
     expected = []
     for title, rows in helper.sections(request):
         expected.append(title.upper())
-        expected += [f"{i} = {label}: {text}" if i else f"- {label}: {text}" if label else f"- {text}" for i, label, text in rows]
-    assert [line for line in body.split("\n") if line] == expected
+        expected += "\n".join(f"- {label}: {text}" if label else f"- {text}" for label, text in rows).split("\n")
+    prompt = helper.build_prompt(request, "És a másik oldalról?")
+    assert _material(prompt) == [line for line in expected if line]
+    assert prompt.endswith("A LELKÉSZ MOSTANI ÜZENETE\n\nÉs a másik oldalról?")
     html = helper_ui.sent_html(request)
-    for _title, rows in helper.sections(request):
-        assert all(text in html for _i, _l, text in rows)
+    assert all(text in html.replace("&gt;", ">").replace("<br>", "\n") for _title, rows in helper.sections(request) for _l, text in rows)
 
 
-def test_request_carries_the_relations_and_other_thoughts_but_no_book_reference():
+def test_request_carries_the_other_thoughts_but_no_book_reference():
     request = _request()
-    assert request.findings and not any(request.chosen.title in f and request.chosen.anchor in f for f in request.findings)
-    assert request.other_ids == {"r3"}
-    everything = helper.build_prompt(request) + helper.build_system_bundle(request)
+    everything = helper.build_prompt(request, "Dolgozzuk ki.") + helper.build_system_bundle(request)
+    assert request.findings and "A nyitott ajtó küldetés is." in everything
     assert "Mitchell" not in everything and "174–175" not in everything
     sent = [name for name, card in method_cards().items() if card["szabaly"] in everything or card["hatar"] in everything]
-    assert sent == [request.chosen.card]  # csak a választott módszer megy át
+    assert sent == [request.chosen.card]  # csak a látható ötlet kártyája megy át
 
 
 def test_only_related_exegesis_is_sent_and_never_more_than_the_limit():
@@ -110,77 +108,22 @@ def test_only_related_exegesis_is_sent_and_never_more_than_the_limit():
 
 
 def test_works_without_a_thought_and_stops_when_there_is_nothing():
-    assert _request(thought="", spoken="", other_thoughts=[]).ok
+    assert _request(thought="", spoken="", other_thoughts=[]).base.block is None
     empty = _request(thought="", spoken="", other_thoughts=[], bible=BibleInput(), ideas=(), shown=None)
     calls = []
-    outcome = helper.ask_helper(empty, lambda *_a, **_k: calls.append(1))
-    assert outcome.message == helper.NOTHING_TO_SEND and not calls and outcome.calls == 0
+    turn = helper.ask_helper(empty, "Ötletelj.", lambda *_a, **_k: calls.append(1))
+    assert turn.error == helper.NOTHING_TO_SEND and not calls
+    assert not helper.ask_helper(_request(), "   ", lambda *_a, **_k: calls.append(1)).blocks and not calls
 
 
-# --- a válasz -----------------------------------------------------------------------
-
-
-def test_good_answer_gets_its_source_from_the_program():
-    outcome = _ask()
-    assert outcome.ok, outcome.problems
-    answer = outcome.answer
-    assert answer.places == ("Lk 1,2", "Lk 1,3")
-    idea = _request().chosen
-    assert (answer.method_title, answer.source) == (idea.title, idea.source)
-    assert (answer.card_place, answer.variants[0].label) == ("2. kártya", "Saját szavakkal az igéből")
-
-
-def test_leaving_the_sentence_alone_is_a_valid_answer():
-    outcome = _ask(hagyd_igy=True, valtozatok=[])
-    assert outcome.ok and outcome.answer.keep and outcome.answer.variants == ()
-
-
-def test_language_help_and_leaving_it_need_no_source():
-    plain = [_variant("Előbb nyílik az ajtó, és csak utána kérünk.", "kep_nelkul")]
-    assert _ask(osszefugges="A mondatod így rövidebb, és egyszeri hallásra is követhető.", forrasok=[], valtozatok=plain).ok
-    assert _ask(forrasok=[], hagyd_igy=True, valtozatok=[]).ok
-    # saját mondat nélkül az ige megszólalása is elég lehet
-    assert _ask(_request(thought="", spoken="", other_thoughts=[]), hagyd_igy=True, valtozatok=[], kartya=None, kartya_kapcsolat=None).ok
-
-
-def test_without_scripture_the_sentence_itself_is_worked_on():
-    request = _request(bible=BibleInput())
-    assert request.ok and request.kinds[-1] == "kep_nelkul" and not {"ige_szavaival", "ige_kepe"} & set(request.kinds)
-    assert "a módszert a lelkész saját mondatára alkalmazd" in helper.build_system_bundle(request)
-    answer = _ask(request, osszefugges="Rövidebben könnyebb követni.", forrasok=[], valtozatok=[_variant("Előbb nyílik az ajtó.", "kep_nelkul")])
-    assert answer.ok, answer.problems
-
-
-def test_quotes_are_called_checked_only_when_there_was_one():
-    assert not _ask().answer.quotes_checked
-    assert _ask(osszefugges="Péter ezt kérdezi: „Van itt valaki?” Anna az ajtónál áll.").answer.quotes_checked
-
-
-def test_a_modern_scene_needs_a_method_that_asks_for_it():
-    base = _request().chosen
-    own_sentence = replace(base, method="jelzo", card="mozdulat", anchor_kind="A szövegedből")
-    assert "elkepzelt" not in _request(shown=own_sentence).kinds
-    for name in ("parhuzam", "sajat_kep", "sajat_hasonlat"):
-        assert "elkepzelt" in _request(shown=replace(base, method=name, card=methods()[name]["kartya"])).kinds
-
-
-def test_the_instruction_names_every_field_and_kind():
-    text = helper._instruction()
-    assert all(f"- {name} — " in text or f"{name} és" in text or f"és {name} — " in text for name in helper._FIELDS)
-    assert all(f"{kind} = " in text for kind in helper.VARIANT_KINDS)
-    listed = [name for name in re.findall(r"^- (\w+)(?: — | és )", text, re.M) if name in helper._FIELDS]
-    assert listed[0] == helper._FIELDS[0] == "hagyd_igy"  # az utasítás és a válaszforma sorrendje egyezik
-
-
-def test_the_instruction_speaks_of_the_fields_the_request_really_has():
-    """Az átírásra és a kipróbálásra vonatkozó szabály a kérés feliratait idézi."""
-    text = helper._instruction()
-    ideas = suggest(IdeaContext(reference="Lk 1,1-4", book="LUK", chapter=1, verses=split_verses(STORY, "Lk 1,1-4"), spoken=EMOTIVE))
-    request = _request(spoken=EMOTIVE, ideas=ideas, shown=next(i for i in ideas if i.method == "jelzo"))
-    titles = [title for title, _rows in helper.sections(request)]
-    labels = [label for _title, rows in helper.sections(request) for _id, label, _text in rows]
-    assert "Az átírandó mondat" in titles and "átírandó mondatot" in text
-    assert "Amit szeretnék elmondani" in labels and "„Amit szeretnék elmondani”" in text
+def test_a_long_passage_says_which_verses_can_go():
+    text = "\n".join(f"{n} Kitalált mondat a {n}. helyen." for n in range(1, 60))
+    request = _request(bible=_bible(text, "Lk 1,1-59"), shown=None, ideas=())
+    assert not request.base.verses and helper.LONG_PASSAGE in helper.build_prompt(request, "x")
+    narrow = _request(bible=_bible(text, "Lk 1,1-59"), shown=None, ideas=(), passage="Lk 1,3-4")
+    assert [v.number for v in narrow.base.verses] == [3, 4] and narrow.source == request.source
+    # nem ment át, de be van töltve: helyes idézet, nincs mit megjelölni
+    assert not _ask("Ott áll: „Kitalált mondat a 50. helyen” (Lk 1,50).", request=narrow).blocks[0].doubts
 
 
 def _after_edit(method: str, before: dict, after: dict):
@@ -200,136 +143,175 @@ def _after_edit(method: str, before: dict, after: dict):
 def test_a_deleted_sentence_is_not_sent_with_the_old_idea():
     old = "Isten kegyelme megfogja a kezünket."
     shown, request = _after_edit("fogalom", {"thought": old}, {"thought": "Valaki kinyitja nekünk az ajtót."})
-    prompt = helper.build_prompt(request)
-    assert "kegyelem" in shown.advice and request.ok and request.chosen.id == shown.id
+    prompt = helper.build_prompt(request, "Dolgozzuk ki.")
+    assert "kegyelem" in shown.advice and request.chosen.id == shown.id
     assert "kegyelem" not in prompt and "Tanács" not in prompt and shown.anchor in prompt  # az ige részlete megmaradt
-    assert "kegyelem" not in helper_ui.sent_html(request)
 
 
-def test_a_usable_method_moves_on_to_the_present_sentence():
-    shown, request = _after_edit("jelzo", {"spoken": "Ez megható pillanat volt."}, {"spoken": "Ez gyönyörű történet lett."})
-    assert "megható" in shown.advice and "megható" not in helper.build_prompt(request)
-    assert "gyönyörű" in request.chosen.advice and request.chosen.id == shown.id
-
-
-def test_an_idea_without_any_support_left_stops_the_request():
+def test_the_talk_goes_on_when_the_idea_lost_its_support():
     _shown, request = _after_edit("jelzo", {"spoken": "Ez megható pillanat volt."}, {"spoken": "Anna ajtót nyit."})
-    assert not request.ok and request.base.block.message == helper.IDEA_LOST
+    assert request.chosen is None and request.base.block is None
+    prompt = helper.build_prompt(request, "Mondj mást.") + helper.build_system_bundle(request)
+    assert "megható" not in prompt and "LÁTHATÓ ÖTLET MÓDSZERE" not in prompt
 
 
-def _variant(text: str, kind: str = "ige_szavaival") -> dict:
-    return {"jelleg": kind, "szoveg": text}
+# --- a párbeszéd --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("change", "problem"),
-    [
-        ({"osszefugges": "Az ige ezt mondja: „Anna bezárta az ajtót, és megfogta a kezét” (Lk 1,3)."}, "quote_altered"),
-        ({"osszefugges": "Ugyanez áll a Jn 10,9 versben is."}, "reference_unsent"),
-        ({"forrasok": ["v9"]}, "source_unknown"),
-        ({"forrasok": []}, "sources_required"),
-        ({"forrasok": [], "valtozatok": [_variant("Kinyílik az ajtó.", "kep_nelkul")], "kep_hatara": "Az ige itt többet mond."}, "sources_required"),
-        ({"modszer": "reszlet"}, "fields"),
-        ({"valtozatok": [_variant("Képzeld el, hogy ma nyílik egy ajtó.", "elkepzelt")]}, "kind_not_for_method"),
-        ({"valtozatok": []}, "variant_count"),
-        ({"hagyd_igy": True}, "variant_count"),
-        ({"valtozatok": [_variant("Egy. Kettő. Három. Négy.")]}, "variant_sentences"),
-        ({"valtozatok": [_variant("Emlékszem, nagyanyám is így nyitott ajtót.")]}, "invented_memory"),
-        ({"valtozatok": [_variant("Anna kinyitja az ajtót."), _variant("Anna az ajtót kinyitja.", "nezopont")]}, "same_variants"),
-        ({"valtozatok": [_variant("Kinyitja.", "vers")]}, "bad_variant"),
-        ({"kartya": "r1"}, "card_link"),
-        ({"kartya": None}, "card_link"),
-        ({"osszefugges": "Mitchell szerint a mozdulat fontosabb."}, "names_method:osszefugges"),
-        ({"osszefugges": "szó " * 120}, "too_long:osszefugges"),
-        ({"plusz": 1}, "fields"),
-    ],
-)
-def test_faulty_answers_are_not_shown(change, problem):
-    outcome = _ask(**change)
-    assert not outcome.ok and problem in outcome.problems and outcome.answer is None
-    assert "változatlan" in outcome.message and outcome.calls == 1
+def test_the_model_gets_the_earlier_messages_in_order():
+    turns = (_ask("Első válasz.", "Első kérdés?"), helper.Turn("Elakadt.", _request().source, error="hiba"), _ask("Második válasz.", "Második?"))
+    lines = _material(helper.build_prompt(_request(turns=turns), "Az elsőt vidd tovább."))
+    talk = lines[lines.index("A BESZÉLGETÉS EDDIG") + 1 :]
+    assert talk == ["- Lelkész: Első kérdés?", "- Ötletelő: Első válasz.", "- Lelkész: Második?", "- Ötletelő: Második válasz."]
 
 
-def test_one_press_is_one_call_even_on_failure():
+def test_only_the_recent_whole_messages_go():
+    turns = [_ask(f"{n}. válasz.", f"{n}. kérdés?") for n in range(1, 12)]
+    sent = _request(turns=turns).history
+    assert [t.question for t in sent] == [f"{n}. kérdés?" for n in range(12 - helper.MAX_HISTORY_TURNS, 12)]
+    long = [_ask("szó " * 2500, f"{n}?") for n in range(4)]
+    assert [t.question for t in _request(turns=long).history] == ["3?"]
+
+
+def test_another_passage_starts_another_talk():
+    turn = _ask("Az ajtó felől.")
+    other = _bible(STORY.replace("Anna", "Márta"))
+    assert _request(turns=(turn,)).history and not _request(turns=(turn,), bible=other).history
+
+
+def test_the_model_knows_which_quotation_was_marked():
+    turn = _ask("Ezt írja: „Péter bekopogott, és ezt mondta” (Lk 1,2).")
+    assert "nem egyezik a betöltött igével: „Péter bekopogott, és ezt mondta”" in helper.build_prompt(_request(turns=(turn,)), "Javítsd.")
+
+
+def test_one_message_is_one_call_even_on_failure():
     calls = []
 
     def fail(_prompt, **kwargs):
         calls.append(kwargs)
-        raise MentorCallError("daily_limit")
+        raise MentorCallError(OUTCOME_LIMIT)
 
-    outcome = helper.ask_helper(_request(), fail)
-    assert len(calls) == 1 and outcome.message == helper.HELPER_MESSAGES["daily_limit"]
+    turn = helper.ask_helper(_request(), "Mondj egyet.", fail)
+    assert len(calls) == 1 and turn.error == helper.HELPER_MESSAGES[OUTCOME_LIMIT] and not turn.blocks
     assert calls[0]["allow_retries"] is False and calls[0]["use_cache"] is False
     assert set(helper.HELPER_MESSAGES) == set(TECHNICAL_MESSAGES)
 
 
-def test_demo_answers_pass_the_real_validation_without_network(monkeypatch):
-    monkeypatch.setattr(socket, "socket", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("hálózat")))
-    numbered = "\n".join(f"{n} Kitalált mondat a {n}. helyen." for n in range(11, 25))
-    for request in (
-        _request(),
-        _request(thought="", spoken="", other_thoughts=[]),
-        _request(bible=_bible(numbered, "Lk 15,11-24")),
-        _request(bible=_bible(numbered.replace("11 ", "38 ").replace("12 ", "39 ").replace("13 ", "40 "), "Mk 4,14-40")),
-        _request(bible=_bible(numbered, "1Thessz 5,11-24")),
-        _request(bible=_bible(numbered, "1Thessz 5,11-24"), thought="", spoken="", other_thoughts=[]),
+def test_provider_errors_never_look_like_an_answer():
+    marker = helper.call_kwargs(_request())["incomplete_response_message"]
+    for raw, code in (
+        (marker, OUTCOME_TRUNCATED),
+        ("⏳ Várj.", OUTCOME_WAIT),
+        ("⚠️ Hiba.", OUTCOME_PROVIDER),
+        ("", OUTCOME_INVALID),
+        (" > ", OUTCOME_INVALID),
     ):
-        outcome = helper.ask_helper(request, demo_generate_fn(request))
-        assert outcome.ok, outcome.problems
+        assert _ask(raw).error == helper.HELPER_MESSAGES[code], raw
 
 
-# --- átfogalmazás: a mondat cseréje -------------------------------------------------
-
-EMOTIVE = "Ez megható pillanat volt."
-
-
-def test_a_sentence_is_replaced_only_where_it_stands_unchanged_and_once():
-    swap = helper.replace_sentence
-    text = f"Anna ajtót nyit.  {EMOTIVE}\n\nPéter belép."
-    assert swap(text, EMOTIVE, " Anna sír. ") == "Anna ajtót nyit.  Anna sír.\n\nPéter belép."
-    assert swap(EMOTIVE, EMOTIVE, "Anna sír.") == "Anna sír."
-    for edited in (
-        "Anna ajtót nyit.",  # törölve
-        "Ez nagyon megható pillanat volt.",  # átírva
-        f"{EMOTIVE} {EMOTIVE}",  # kétszer áll benne: nem tudható, melyik
-        f"{EMOTIVE}\n{EMOTIVE}",
-        f"Azt mondta, hogy {EMOTIVE}",  # egy hosszabb mondat része lett
-    ):
-        assert swap(edited, EMOTIVE, "Anna sír.") is None, edited
-    # az írásjel nélküli mondatot közben továbbírták
-    assert swap("Ez megható pillanat volt annak, aki látta", "Ez megható pillanat volt", "Anna sír.") is None
-    assert swap("Anna ajtót nyit.", "", "Anna sír.") is None
+def test_the_instruction_allows_dialogue_and_keeps_the_borders():
+    text = helper.build_system_bundle(_request())
+    for part in ("három valóban különböző", "Ha mást kér", "korábbi irányt", "új nézőpontot", "visszakérdez", "Elképzelt jelenet:", "betűre pontosan"):
+        assert part in text
+    assert len(text.split()) < 420
 
 
-def test_the_program_decides_between_rewriting_and_continuing():
-    long = "Amikor " + "nagyon " * 30 + "várunk."
-    verses = split_verses(STORY, "Lk 1,1-4")
-    for method, spoken, target in (
-        ("jelzo", f"Anna ajtót nyit. {EMOTIVE} Péter belép.", EMOTIVE),
-        ("szunet", f"Anna ajtót nyit.\n{long}", long),
-        ("vetites", "Anna áll. Nézzétek a kivetített képet!", "Nézzétek a kivetített képet!"),
-    ):
-        ideas = suggest(IdeaContext(reference="Lk 1,1-4", book="LUK", chapter=1, verses=verses, spoken=spoken))
-        shown = next(i for i in ideas if i.method == method)
-        request = _request(thought="", spoken=spoken, ideas=ideas, shown=shown)
-        assert request.rewrites and request.target == target
-        assert ("Az átírandó mondat", [("", "", target)]) in helper.sections(request)  # az előnézetben is látszik
-    plain = _request()
-    assert not plain.rewrites and plain.target == "" and "ÁTÍRANDÓ" not in helper.build_prompt(plain)
+# --- a válasz olvasása --------------------------------------------------------------
 
 
-# --- források és döntési sorrend ----------------------------------------------------
+def test_speakable_parts_are_separated_and_free_of_markup():
+    answer = "**1. Az ajtó.** Innen indulj.\n> **Valaki** kopog.\n> *Nyílik* az ajtó.\n\n> Másik rész.\nMelyik legyen?"
+    assert helper.split_answer(answer) == [
+        ("**1. Az ajtó.** Innen indulj.", False),
+        ("Valaki kopog.\nNyílik az ajtó.", True),
+        ("Másik rész.", True),
+        ("Melyik legyen?", False),
+    ]
 
 
-@pytest.mark.parametrize("first", [23, 1, 7])
-def test_the_source_id_is_the_verse_number(first):
-    text = "\n".join(f"{n} {line.split(' ', 1)[1]}" for n, line in enumerate(STORY.split("\n"), first))
-    reference = f"ApCsel 16,{first}-{first + 3}"
-    request = _request(bible=_bible(text, reference))
-    assert [(v.id, v.number) for v in request.base.verses] == [(f"v{n}", n) for n in range(first, first + 4)]
-    good = {"osszefugges": "Péter még csak kérdez, Anna pedig már nyit."}
-    assert _ask(request, forrasok=[f"v{first + 2}"], **good).answer.places == (f"ApCsel 16,{first + 2}",)
-    assert "source_unknown" in _ask(request, forrasok=[f"v{first + 4}"], **good).problems  # nincs találgatás
+@pytest.mark.parametrize(
+    ("text", "note"),
+    (
+        ("„Péter bekopogott, és ezt mondta” (Lk 1,2)", "quote_altered"),
+        ("A Lk 1,2 szerint: „Péter bekopogott, és ezt mondta”", "quote_altered"),
+        ("Lk 1,2: „Valami egészen más mondat”", "quote_altered"),
+        ("A 2. versben ez áll: „Valami egészen más mondat”", "quote_altered"),
+        ("„Anna kinyitotta az ajtót” (Lk 1,2)", "quote_wrong_verse"),
+        ("„hagyta magára” (Lk 1,4)", "quote_negation_cut"),
+        ("„Emlékezetből idézett mondat” (Jn 3,16)", "quote_unsent_verse"),
+        ("Jn 3,16: „Emlékezetből idézett mondat”", "quote_unsent_verse"),
+        ("Olvasd mellé a Jn 3,16-ot.", "reference_unsent"),
+        ("Nézd meg a 9. verset is.", "reference_unsent"),
+    ),
+)
+def test_doubtful_scripture_is_marked_and_the_rest_stays(text, note):
+    turn = _ask(f"Első irány.\n\n> {text}\n\n> Ezt nyugodtan elmondhatod.")
+    first, faulty, good = turn.blocks
+    assert (first.text, faulty.text, good.text) == ("Első irány.", text, "Ezt nyugodtan elmondhatod.")
+    assert not first.doubts and not good.doubts
+    assert [n for _a, _b, n in faulty.doubts] == [helper.DOUBT_NOTES[note]]
+    start, end, _note = faulty.doubts[0]
+    assert text[start:end].startswith(("„", "Jn 3,16", "9. vers"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    (
+        "„Péter bekopogott, és ezt kérdezte” (Lk 1,2)",
+        "A 2. versben: „Van itt valaki?”",
+        "Elképzelem, hogy valaki ezt súgja: „Nézd már, ki áll ott!”",
+        "A 4. vers után hangozzon el ez: „Vajon ki áll még kint?”",
+        "Így kezdeném: „Még keressük a szavakat.”",
+        "Olvasd egyben: Lk 1,1–4.",
+        "A 2–3. vers fordul egyet.",
+    ),
+)
+def test_free_speech_and_exact_quotes_are_not_marked(text):
+    assert not _ask(text).blocks[0].doubts
+
+
+def test_a_reference_the_pastor_brought_up_is_not_marked():
+    assert not _ask("A Jn 3,16 felől is indulhatsz.", "Kapcsold össze a Jn 3,16-tal!").blocks[0].doubts
+    assert not _ask("A Jn 3,16 felől is indulhatsz.", request=_request(thought="Jn 3,16")).blocks[0].doubts
+    # idézni belőle akkor sem ellenőrizhető
+    assert _ask("Jn 3,16: „Emlékezetből idézett mondat”", "Kapcsold össze a Jn 3,16-tal!").blocks[0].doubts
+
+
+AMOS = "\n".join(f"{n} {line.split(' ', 1)[1]}" for n, line in enumerate(STORY.split("\n"), 21))
+
+
+def _amos(**overrides) -> helper.HelperRequest:
+    return _request(bible=_bible(AMOS, "Ám 5,21-24"), passage="Ám 5,21-24", **overrides)
+
+
+@pytest.mark.parametrize(
+    "reference",
+    ("Ám 5,21–24", "Ám 5,21-24", "Ámós 5,21–24", "Ámós 5,21 – 24", "Ámós 5:21-24", "Ámos 5,21–24", "a 21–24. vers"),
+)
+def test_the_full_book_name_is_the_same_passage(reference):
+    assert not doubtful_parts(f"Itt {reference} alapján Anna cselekszik.", _amos().loaded)
+
+
+@pytest.mark.parametrize(
+    "reference",
+    (
+        "Ámós 5,20–24",  # a tartomány eleje nem ment át
+        "Ámós 5,21–25",  # a vége nem ment át
+        "Ám 5,21-25",
+        "Ámós 5,24–21",
+        "Ámós 5,4",
+        "Ámós 6,21",  # hibás fejezet
+        "Jóel 5,21",  # idegen könyv
+        "Hóseás 5,21–24",
+        "Amerika 5,21",  # nem bibliai könyv
+        "a 20–24. vers",
+        "a 21–25. vers",
+        "a 25. vers",
+    ),
+)
+def test_a_reference_that_is_not_loaded_is_marked(reference):
+    (doubt,) = doubtful_parts(f"Itt {reference} alapján Anna cselekszik.", _amos().loaded)
+    assert doubt.code == "reference_unsent"
 
 
 def test_the_mentor_keeps_its_own_ids():
@@ -341,22 +323,27 @@ def test_the_mentor_keeps_its_own_ids():
     assert [(v.id, v.number) for v in mentor.verses] == [("v1", 23), ("v2", 24), ("v3", 25), ("v4", 26)]
 
 
-def test_a_verse_named_in_the_answer_is_listed_as_a_source():
-    named = _ask(forrasok=["v2"], kep_hatara="A 4. versben Péter még sír, a félelme nem múlt el.")
-    assert named.ok and named.answer.places == ("Lk 1,2", "Lk 1,4")
-    for text, places in (
-        ("Az 1. és a 3. versben Anna cselekszik.", ("Lk 1,1", "Lk 1,3")),
-        ("A 2–4. versben Péter kérdez, Anna nyit.", ("Lk 1,2", "Lk 1,3", "Lk 1,4")),
-        ("A v1–v3 egyetlen jelenet.", ("Lk 1,1", "Lk 1,2", "Lk 1,3")),
-        ("Anna harmadszorra nyit, 4 lépés után.", ("Lk 1,3",)),
-    ):
-        outcome = _ask(osszefugges=text, forrasok=["v3"])
-        assert outcome.ok and outcome.answer.places == places, (text, outcome.problems)
+def test_demo_answers_work_without_network(monkeypatch):
+    monkeypatch.setattr(socket, "socket", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("hálózat")))
+    numbered = "\n".join(f"{n} Kitalált mondat a {n}. helyen." for n in range(11, 25))
+    for request in (_request(), _request(thought="", spoken=""), _request(bible=_bible(numbered, "Lk 15,11-24")), _request(shown=None)):
+        for message in ("Dolgozzuk ki ezt.", "Mondj három merész kezdést.", "Mesélje el a szolga.", "Mi legyen?"):
+            turn = helper.ask_helper(request, message, demo_generate_fn(request, message))
+            assert turn.blocks and not any(b.doubts for b in turn.blocks), (message, turn)
+        turn = helper.ask_helper(request, "Mutass egy pontatlan idézetet!", demo_generate_fn(request, "pontatlan"))
+        assert [bool(b.doubts) for b in turn.blocks] == [False, True, False]
 
 
-def test_keeping_the_sentence_is_decided_first():
-    schema = helper.response_schema(_request())
-    assert schema["propertyOrdering"][0] == schema["required"][0] == next(iter(schema["properties"])) == "hagyd_igy"
+def test_every_method_reaches_the_model_with_its_own_card():
+    base = _request().chosen
+    for name, method in methods().items():
+        idea = replace(base, id=f"{name}:x", method=name, title=method["cim"], card=method["kartya"])
+        assert method_cards()[method["kartya"]]["hatar"] in helper.build_system_bundle(_request(shown=idea))
+
+
+def test_outline_text_is_not_sent_when_its_idea_is_shown():
+    idea = replace(_request().chosen, method="vazlat_irany", card="latvany", anchor="Titkos vázlatirány", anchor_kind="A vázlatodból")
+    assert "Titkos vázlatirány" not in helper.build_prompt(_request(shown=idea), "x")
 
 
 def test_helper_logic_has_no_streamlit():
@@ -421,11 +408,25 @@ def _html(at: AppTest) -> str:
     return "\n".join(str(m.value) for m in at.markdown)
 
 
-def test_hidden_when_the_mentor_is_off_and_in_live_mode_until_the_trial():
-    assert helper_ui.HELPER_LIVE_READY is False
-    for at in (_app(None), _app("off"), _app("live", _render_live)):
-        assert _button(at, "ct_helper_ask") is None and "ct-helper" not in _html(at)
-        assert _button(at, "ct_idea_next") is not None
+def _send(at: AppTest, text: str) -> None:
+    at.chat_input[0].set_value(text).run(timeout=90)
+    assert not at.exception
+
+
+def _uses(at: AppTest) -> list:
+    return [b for b in at.button if str(b.key).startswith("ct_helper_use_")]
+
+
+def _answers(monkeypatch, *answers: str) -> list[str]:
+    """Kötött válaszok sorban; a visszaadott lista a kiküldött promptokat gyűjti."""
+    prompts, queue = [], list(answers)
+
+    def generate(prompt, **_k):
+        prompts.append(prompt)
+        return queue.pop(0)
+
+    monkeypatch.setattr(helper_ui, "demo_generate_fn", lambda _request, _message: generate)
+    return prompts
 
 
 def _spoken(at: AppTest) -> str:
@@ -433,99 +434,112 @@ def _spoken(at: AppTest) -> str:
     return str(unit_segments(copy, copy["units"][0]["id"])[-1]["text"])
 
 
-def test_variant_goes_to_the_end_of_the_text_only_on_request_and_can_be_undone():
+def test_hidden_when_the_mentor_is_off_and_in_live_mode_until_the_trial():
+    assert helper_ui.HELPER_LIVE_READY is False
+    for at in (_app(None), _app("off"), _app("live", _render_live)):
+        assert not at.chat_input and "ct-helper" not in _html(at)
+        assert _button(at, "ct_idea_next") is not None
+
+
+def test_a_conversation_builds_on_what_was_said(monkeypatch):
+    prompts = _answers(monkeypatch, "Első irány.", "Második irány.", "Harmadik irány.")
+    at = _app()
+    for question in ("Mondj egyet.", "Mást kérek.", "Az elsőt vidd tovább."):
+        _send(at, question)
+    assert "A BESZÉLGETÉS EDDIG" not in prompts[0]
+    assert "Első irány." in prompts[2] and "Második irány." in prompts[2] and prompts[2].endswith("Az elsőt vidd tovább.")
+    assert [e.label for e in at.expander if "beszélgetés" in e.label] == ["A beszélgetés eddig · 2"]
+    page = _html(at)
+    assert page.index("Harmadik irány.") > page.index("Első irány.")
+    assert len(at.chat_input) == 1
+
+
+def test_the_talk_stays_when_another_idea_is_shown(monkeypatch):
+    prompts = _answers(monkeypatch, "Első irány.", "Második irány.")
+    at = _app()
+    _send(at, "Mondj egyet.")
+    _button(at, "ct_idea_next").click().run(timeout=90)
+    assert "Első irány." in _html(at) and len(prompts) == 1  # lapozásra nem indul hívás
+    title = re.search(r'class="ct-idea-title">([^<]+)<', _html(at)).group(1)
+    _send(at, "Ezt is dolgozzuk ki.")
+    assert f"- Ötlet: {title}" in prompts[1] and "Első irány." in prompts[1]
+
+
+def test_a_part_goes_to_the_end_of_the_text_only_on_request_and_can_be_undone(monkeypatch):
+    _answers(monkeypatch, "Irány.\n\n> Valaki kopog.\n\n> Nyílik az ajtó.")
     at = _app()
     unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
     at.text_area(key=f"ct_say_{unit_id}").input("Az én mondatom.").run(timeout=90)
-    _button(at, "ct_helper_ask").click().run(timeout=90)
-    assert "Összefüggés" in _html(at) and _spoken(at) == "Az én mondatom."
-    _button(at, "ct_helper_use_1").click().run(timeout=90)
+    _send(at, "Mondj egyet.")
+    assert _spoken(at) == "Az én mondatom." and len(_uses(at)) == 2
+    _uses(at)[1].click().run(timeout=90)
     assert not at.exception
-    text = _spoken(at)
-    assert text.startswith("Az én mondatom.\n\n") and len(text) > 20
-    assert at.text_area(key=f"ct_say_{unit_id}").value == text
-    assert _button(at, "ct_helper_use_1") is None and "Már a szövegedben van" in _html(at)
-    assert "azóta változott" not in _html(at)
+    assert _spoken(at) == "Az én mondatom.\n\nNyílik az ajtó." == at.text_area(key=f"ct_say_{unit_id}").value
+    assert len(_uses(at)) == 1 and "Már a szövegedben van" in _html(at)
     _button(at, "ct_undo").click().run(timeout=90)
     assert _spoken(at) == "Az én mondatom."
 
 
-def test_first_ever_write_can_be_undone_too():
+def test_first_ever_write_can_be_undone_too(monkeypatch):
+    _answers(monkeypatch, "> Valaki kopog.")
     at = _app()
-    _button(at, "ct_helper_ask").click().run(timeout=90)
+    _send(at, "Mondj egyet.")
     assert CUTTING_TABLE_KEY not in at.session_state  # a kérés semmit nem ír
-    _button(at, "ct_helper_use_1").click().run(timeout=90)
-    assert _spoken(at)
+    _uses(at)[0].click().run(timeout=90)
+    assert _spoken(at) == "Valaki kopog." and "Már a szövegedben van" in _html(at)
     _button(at, "ct_undo").click().run(timeout=90)
     assert not at.exception
     copy = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["copies"][0]
     assert not any(str(s.get("text") or "").strip() for s in unit_segments(copy, copy["units"][0]["id"]))
 
 
-def test_variant_is_added_to_the_latest_stored_text_of_a_card_with_several_parts():
+def test_a_part_is_added_to_the_latest_stored_text_of_a_card_with_several_parts(monkeypatch):
+    _answers(monkeypatch, "> Valaki kopog.")
     state, _cid, refs = build_state()
     at = _app(**state, last_igehely="2Sám 12,1-13", passage_text=placeholder_passage(), passage_text_fetched_reference="2Sám 12,1-13")
     before = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["copies"][0]
     texts = [s["text"] for s in unit_segments(before, refs["unit"])]
     assert len(texts) == 3
-    _button(at, "ct_helper_ask").click().run(timeout=90)
-    _button(at, "ct_helper_use_1").click().run(timeout=90)
+    _send(at, "Mondj egyet.")
+    _uses(at)[0].click().run(timeout=90)
     after = normalize_cutting_table(at.session_state[CUTTING_TABLE_KEY])["copies"][0]
-    now = [s["text"] for s in unit_segments(after, refs["unit"])]
-    assert now[:2] == texts[:2] and now[2].startswith(texts[2] + "\n\n")
+    assert [s["text"] for s in unit_segments(after, refs["unit"])] == [*texts[:2], f"{texts[2]}\n\nValaki kopog."]
 
 
-def _chosen_idea(at: AppTest) -> str:
-    return re.search(r'class="ct-idea-title">([^<]+)<', _html(at)).group(1)
-
-
-def test_answer_belongs_to_the_shown_idea_and_its_method():
+def test_a_misquote_is_marked_and_cannot_be_inserted():
     at = _app()
-    for _ in range(4):
-        assert "Összefüggés" not in _html(at)  # másik ötlet válasza nem marad itt
-        _button(at, "ct_helper_ask").click().run(timeout=90)
-        assert f"Módszer: {_chosen_idea(at)}. " in _html(at)
-        _button(at, "ct_idea_next").click().run(timeout=90)
-    _button(at, "ct_idea_back").click().run(timeout=90)
-    assert f"Módszer: {_chosen_idea(at)}. " in _html(at)  # visszalépve új kérés nélkül újra látszik
+    _send(at, "Mutass egy pontatlan idézetet!")
+    page = _html(at)
+    assert page.count('<mark class="ct-helper-doubt">') == 1 and "nem találtam meg a betöltött igeszakaszban" in page
+    assert len(_uses(at)) == 1  # csak a hibátlan résznél van gomb
 
 
-def test_every_method_gets_its_own_card_kinds_and_demo_answer():
-    base = _request().chosen
-    for name, method in methods().items():
-        idea = replace(base, id=f"{name}:x", method=name, title=method["cim"], card=method["kartya"])
-        request = _request(shown=idea)
-        bundle = helper.build_system_bundle(request)
-        assert method_cards()[method["kartya"]]["szabaly"] in bundle
-        kinds = helper.response_schema(request)["properties"]["valtozatok"]["items"]["properties"]["jelleg"]["enum"]
-        assert kinds == list(request.kinds) and ("elkepzelt" in kinds) == method.get("mai", False)
-        outcome = helper.ask_helper(request, demo_generate_fn(request))
-        assert outcome.ok and outcome.answer.method_title == method["cim"], (name, outcome.problems)
-
-
-def test_a_method_built_on_short_sentences_may_use_more_of_them():
-    many = [_variant("Lép. Kopog. Vár. Nyílik. Belép.")]
-    chain = replace(_request().chosen, method="lanc")
-    assert _ask(_request(shown=chain), valtozatok=many).ok
-    assert "variant_sentences" in _ask(valtozatok=many).problems
-
-
-def test_outline_text_is_not_sent_when_its_idea_is_chosen():
-    idea = replace(_request().chosen, method="vazlat_irany", card="latvany", anchor="Titkos vázlatirány", anchor_kind="A vázlatodból")
-    request = _request(shown=idea)
-    assert "Titkos vázlatirány" not in helper.build_prompt(request) + helper_ui.sent_html(request)
-
-
-def test_answer_is_marked_after_an_edit():
+def test_a_part_that_returns_to_the_card_is_only_noted(monkeypatch):
+    _answers(monkeypatch, "> Valaki áll a sötét folyosón, és kopog.")
     at = _app()
-    _button(at, "ct_helper_ask").click().run(timeout=90)
-    assert "Összefüggés" in _html(at) and "azóta változott" not in _html(at)
     unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
-    at.text_area(key=f"ct_thought_{unit_id}").input("Egészen más gondolat.").run(timeout=90)
-    assert "azóta változott" in _html(at)
+    at.text_area(key=f"ct_say_{unit_id}").input("Valaki áll a sötét folyosón.").run(timeout=90)
+    _send(at, "Írd tovább.")
+    assert helper_ui.TOLD_AGAIN in _html(at) and len(_uses(at)) == 1
 
 
-def test_private_notes_never_reach_the_request():
+def test_a_failed_message_stays_readable_and_leaves_the_talk_later(monkeypatch):
+    prompts = _answers(monkeypatch, "⚠️ Hiba.", "Rendben.")
+    at = _app()
+    _send(at, "Hosszan megfogalmazott kérés.")
+    assert "Hosszan megfogalmazott kérés." in _html(at) and helper.HELPER_MESSAGES[OUTCOME_PROVIDER] in _html(at)
+    _send(at, "Újra.")
+    assert "Hosszan megfogalmazott" not in _html(at) and "Hosszan megfogalmazott" not in prompts[1]
+
+
+def test_answers_cannot_bring_markup_to_the_page():
+    block = helper.Block('<img src=x onerror="1"> **Kiemelt** és *dőlt*\n- pont')
+    html = helper_ui.block_html(block)
+    assert "<img" not in html and "<b>Kiemelt</b>" in html and "<i>dőlt</i>" in html and "<br>• pont" in html
+
+
+def test_private_notes_never_reach_the_model(monkeypatch):
+    prompts = _answers(monkeypatch, "Első.", "Második.")
     state, _cid, _refs = build_state(with_probes=True)
     workshop = get_default_sermon_workshop()
     workshop["sermon_main_idea"] = MAIN_IDEA
@@ -538,88 +552,31 @@ def test_private_notes_never_reach_the_request():
             "passage_text_fetched_reference": "2Sám 12,1-13",
         }
     )
+    _send(at, "Mondj egyet.")
+    _send(at, "És még egyet.")
     page = _html(at)
-    sent = page[page.index('<div class="ct-helper-sent">') :].split('<div class="ct-helper-note">')[0]
-    assert MAIN_IDEA in sent
-    assert not [name for name, probe in PROBES.items() if probe.split()[0] in sent]
+    preview = page[page.index('<div class="ct-helper-sent">') :].split(helper_ui.NEVER_SENT[:12])[0]
+    for sent in (*prompts, preview):
+        assert MAIN_IDEA in sent
+        assert not [name for name, probe in PROBES.items() if probe.split()[0] in sent]
 
 
-def test_earlier_answer_stays_readable_when_the_idea_lost_its_support():
-    at = _app()
-    unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
-    at.text_area(key=f"ct_say_{unit_id}").input("Ez megható pillanat volt.").run(timeout=90)
-    for _ in range(20):
-        if _chosen_idea(at) == methods()["jelzo"]["cim"]:
-            break
-        _button(at, "ct_idea_next").click().run(timeout=90)
-    _button(at, "ct_helper_ask").click().run(timeout=90)
-    at.text_area(key=f"ct_say_{unit_id}").input("Anna ajtót nyit.").run(timeout=90)
-    page = _html(at)
-    assert _button(at, "ct_helper_ask") is None and helper.IDEA_LOST in page
-    assert "Összefüggés" in page and "azóta változott" in page and _button(at, "ct_idea_next") is not None
+def test_live_messages_share_the_daily_quota_with_the_mentor(monkeypatch):
+    """Az élő út, hálózat nélkül: üzenetenként egy foglalás ugyanabból a keretből."""
+    calls, reserved = [], []
 
+    def generate(prompt, **kwargs):
+        calls.append(prompt)
+        kwargs["usage_sink"].update(status="ok")
+        return "Rendben."
 
-def _with_answer_for(spoken: str, method: str = "jelzo") -> tuple[AppTest, str]:
-    at = _app()
-    unit_id = at.session_state["_ct_draft"]["copy"]["units"][0]["id"]
-    at.text_area(key=f"ct_say_{unit_id}").input(spoken).run(timeout=90)
-    for _ in range(20):
-        if _chosen_idea(at) == methods()[method]["cim"]:
-            break
-        _button(at, "ct_idea_next").click().run(timeout=90)
-    _button(at, "ct_helper_ask").click().run(timeout=90)
-    return at, unit_id
+    class Config:
+        mode, model, model_known, timeout_s = "live", "gemini-3.6-flash", True, 30
 
-
-def test_rewriting_replaces_the_sentence_only_on_request_and_can_be_undone():
-    before = f"Anna ajtót nyit. {EMOTIVE} Péter belép."
-    at, unit_id = _with_answer_for(before)
-    assert _spoken(at) == before  # a kérés semmit nem ír
-    assert _button(at, "ct_helper_use_1").label == "Erre cserélem"
-    assert f"<b>Az eredeti mondatod:</b> {EMOTIVE}" in _html(at)
-    _button(at, "ct_helper_use_1").click().run(timeout=90)
-    assert not at.exception
-    text = _spoken(at)
-    assert text.startswith("Anna ajtót nyit. ") and text.endswith(" Péter belép.") and EMOTIVE not in text
-    assert at.text_area(key=f"ct_say_{unit_id}").value == text
-    page = _html(at)
-    assert "Már a szövegedben van" in page
-    assert not [m for m in ("azóta változott", helper_ui.ONLY_COPY, helper.IDEA_LOST) if m in page]
-    _button(at, "ct_undo").click().run(timeout=90)
-    assert _spoken(at) == before and _button(at, "ct_helper_use_1") is not None
-
-
-@pytest.mark.parametrize("edited", ["Ez igazán megható pillanat volt.", f"{EMOTIVE} {EMOTIVE}", "Megható, ahogy nyit."])
-def test_an_edited_sentence_is_never_overwritten(edited):
-    at, unit_id = _with_answer_for(EMOTIVE)
-    at.text_area(key=f"ct_say_{unit_id}").input(edited).run(timeout=90)
-    assert _button(at, "ct_helper_use_1") is None and helper_ui.ONLY_COPY in _html(at)
-    assert _spoken(at) == edited
-
-
-def test_the_swap_checks_the_stored_text_again_at_the_press(monkeypatch):
-    """A gomb kirajzolása után átírt szöveg érintetlen marad, és ez látszik is."""
-    state, _cid, refs = build_state()
-    copy = normalize_cutting_table(state[CUTTING_TABLE_KEY])["copies"][0]
-    first = unit_segments(copy, refs["unit"])[0]["text"]
-    target = first[slice(*helper.sentences_in(first)[0])]
-    latest = json.loads(json.dumps(state[CUTTING_TABLE_KEY]))
-    for segment in latest["copies"][0]["segments"]:
-        segment["text"] = segment["text"].replace(target, f"Azóta átírva: {target}")
-    session = {CUTTING_TABLE_KEY: latest}
-    monkeypatch.setattr(helper_ui.st, "session_state", session)
-    monkeypatch.setattr(helper_ui, "run_operation", lambda *_a, **_k: pytest.fail("nem írhat"))
-    assert helper_ui.replacement(copy, refs["unit"], target, "Új mondat.") is not None  # a régi másolaton menne
-    helper_ui.replace_with_variant(copy, refs["unit"], target, "Új mondat.")
-    assert session[helper_ui.NOTICE_KEY] == helper_ui.NOT_REPLACED
-
-
-def test_a_sentence_standing_in_two_parts_is_not_replaced():
-    state, _cid, refs = build_state()
-    copy = json.loads(json.dumps(normalize_cutting_table(state[CUTTING_TABLE_KEY])["copies"][0]))
-    ids = [s["id"] for s in unit_segments(copy, refs["unit"])]
-    for segment in copy["segments"]:
-        if segment["id"] in ids:
-            segment["text"] = f"Anna áll. {EMOTIVE}" if segment["id"] != ids[-1] else "Péter ül."
-    assert helper_ui.replacement(copy, refs["unit"], EMOTIVE, "Új.") is None
-    assert helper_ui.replacement(copy, refs["unit"], "Péter ül.", "Új.") == (ids[-1], "Új.")
+    monkeypatch.setattr(helper_ui, "HELPER_LIVE_READY", True)
+    monkeypatch.setattr(helper_ui, "mentor_config", lambda: Config)
+    monkeypatch.setattr(helper_ui, "record_usage", lambda *_a: None)
+    monkeypatch.setattr(helper_ui, "reserve_for", lambda *_a: reserved.append(1) or (OUTCOME_LIMIT if len(reserved) > 1 else None))
+    assert helper_ui._ask(_request(), "Mondj egyet.", generate).blocks[0].text == "Rendben."
+    assert helper_ui._ask(_request(), "Még egyet.", generate).error == helper.HELPER_MESSAGES[OUTCOME_LIMIT]
+    assert len(calls) == 1 and len(reserved) == 2

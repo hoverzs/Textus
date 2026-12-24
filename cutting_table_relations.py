@@ -38,6 +38,16 @@ class Relation:
     first: str
     second: str = ""
     word: str = ""
+    frame: bool = False  # a szakasz ugyanezzel kezdődik és végződik
+    intros: tuple[str, str] | None = None  # ami a két elhangzást bevezeti
+
+
+@dataclass(frozen=True)
+class Step:
+    """Egy mozzanat: az igealak és a tagmondata, szó szerint."""
+
+    action: str
+    phrase: str
 
 
 @dataclass(frozen=True)
@@ -114,8 +124,34 @@ def _longest_run(a: list[_Token], b: list[_Token]) -> tuple[int, int, int]:
     return best
 
 
+_SAID_RE = re.compile(r"(?:mond|szól|felel|kérdez|kiált|válaszol|hirdet|énekel)\w*", re.IGNORECASE)
+
+
+def _introduction(verse: str, spoken: str) -> str:
+    """A kimondott szavak előtti bevezetés („ezt mondogatják nekem”), ha van."""
+    wanted = [t.folded for t in _tokens(spoken)][:3]
+    row = _tokens(verse)
+    start = next((t.start for n, t in enumerate(row) if [x.folded for x in row[n : n + len(wanted)]] == wanted), -1)
+    before = re.search(r"([^.!?;:„”]+):\s*[„»\"]?\s*$", verse[:start]) if start > 0 else None
+    if before is None:
+        return ""
+    text = before.group(1).strip()
+    clause = text.rsplit(",", 1)[-1].strip()
+    text = clause if len(text.split()) > 8 and _SAID_RE.search(clause) else text
+    text = re.sub(r"^(?:mert|és|de|hogy)\s+", "", text)
+    return text if _SAID_RE.search(text) and 2 <= len(text.split()) <= 12 else ""
+
+
+def _refrain(verses: Sequence[str], i: int, j: int, common: str) -> Relation:
+    first = _core(common)
+    intros = (_introduction(verses[i], first), _introduction(verses[j], first))
+    return Relation("refren", (i, j), _short(first), intros=intros if all(intros) else None)
+
+
 def echoes(verses: Sequence[str]) -> list[Relation]:
     """Elmaradó vagy megváltozó folytatás, illetve visszatérő mondat."""
+    filled = [n for n, v in enumerate(verses) if v.strip()]
+    frames: set[tuple[int, int]] = set()
     words = [_tokens(v) for v in verses]
     found: list[tuple[int, int, str, str, str]] = []  # (i, j, közös, folytatás i-ben, folytatás j-ben)
     for i in range(len(verses)):
@@ -125,6 +161,9 @@ def echoes(verses: Sequence[str]) -> list[Relation]:
                 continue
             end = words[i][x + size - 1].end
             common = verses[i][words[i][x].start : end + verses[i].startswith("?", end)]
+            # Ugyanaz a mondat nyitja és zárja a szakaszt, és van közte más is.
+            if (i, j) == (filled[0], filled[-1]) and len(filled) >= 4 and x == 0 and y + size == len(words[j]):
+                frames.add((i, j))
             found.append(
                 (
                     i,
@@ -159,11 +198,14 @@ def echoes(verses: Sequence[str]) -> list[Relation]:
         if frozenset((i, j)) in in_refrain:
             continue
         count_i, count_j = len(_tokens(tail_i)), len(_tokens(tail_j))
-        if 3 <= count_i <= MAX_MISSING_WORDS and not count_j and len(_tokens(common)) > MIN_ECHO_WORDS:
+        if (i, j) in frames:
+            out.append(Relation("refren", (i, j), _short(_core(common)), frame=True))
+            settled.add(j)
+        elif 3 <= count_i <= MAX_MISSING_WORDS and not count_j and len(_tokens(common)) > MIN_ECHO_WORDS:
             out.append(Relation("elmarado", (i, j), _short(tail_i), _short(common)))
             settled.add(j)
         elif count_i and not count_j or not count_i and not count_j or _tokens_equal(tail_i, tail_j) or len(_tokens(common)) >= 8:
-            out.append(Relation("refren", (i, j), _short(_core(common))))
+            out.append(_refrain(verses, i, j, common))
             settled.add(j)
         elif count_i and count_j:
             later.append(
@@ -235,6 +277,18 @@ def _phrase(clause: str, action: str) -> str:
     Az ige magában elhagyná a tagadást és azt, hová tart a mozdulat."""
     text = _LEAD_RE.sub("", clause.strip(" .!?…–-„”»«\"'"))
     return text[:1].lower() + text[1:] if text.startswith(action) else text
+
+
+def steps(verse: str) -> list[Step]:
+    """Egy vers minden mozzanata, sorrendben. A kettőspont után álló beszéd nem
+    számít, és a puszta „látta” sem: a folytatása a mellékmondatban van."""
+    out = []
+    for sentence in _SENTENCE_RE.findall(re.sub(r"„[^”]*”?", " ", verse).split(":", 1)[0]):
+        for position, clause in enumerate(_CLAUSE_SPLIT_RE.split(sentence)):
+            word = _action(clause, first=position == 0)
+            if word and not re.fullmatch(r"(?:meg)?lát(?:ta|ták|ott)", _phrase(clause, word)):
+                out.append(Step(word, _phrase(clause, word)))
+    return out
 
 
 def chains(verses: Sequence[str]) -> list[Relation]:
@@ -422,6 +476,7 @@ def turn_to_prayer(verses: Sequence[str]) -> list[Relation]:
 
 __all__ = [
     "Relation",
+    "Step",
     "absences",
     "chains",
     "echoes",
@@ -429,6 +484,7 @@ __all__ = [
     "object_paths",
     "opposites",
     "question_series",
+    "steps",
     "turn_to_prayer",
     "word_then_effect",
 ]

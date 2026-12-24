@@ -1,207 +1,389 @@
 # Vágóasztal ötletmotor — a helyi ötletek szövege.
 #
 # kartya: a módszer alapja (modszerkartyak.toml); onnan jön a forrás és az oldalszám.
-# A tanács önmagában is használható. Mintapélda nem jár mindegyikhez: csak akkor
-# jelenik meg (összecsukva), ha a témája egyezik azzal, amit a motor talált.
+# tanacs: egy szöveg vagy több változat. A változatok ugyanazt a kapaszkodót más
+# irányból nyitják meg: nézőpont, történetkezdet, hétköznapi párhuzam, nyitott kérdés.
+# Egy ötletnél mindig ugyanaz a változat látszik, írás közben nem cserélődik.
+# { szoveg = "…", elkepzelt = true }: a tanács bibliai jelenetbe képzel bele valamit;
+# a felület ilyenkor kiírja, hogy ez nincs benne az igében.
 # Helyőrzők: {szo} a talált szó, {masik} a másik találat, {elso} és {masodik}
 # szó szerinti részletek, {hely1} és {hely2} „a 20. versben”.
-# mai = true: a tanács mai jelenetet kér, vagy a lelkész saját képéből indul; csak
-# ezeknél adhat az MI-segéd elképzelt mai példát.
+# [modszer.helyzet.*]: ugyanannak a módszernek a helyzethez igazított tanácsa (és
+# ha kell, címe). A program választja, a szövegből megmutatható jel alapján.
 
 # --- kapcsolatok az igén belül (cutting_table_relations.py) ---
 
 [elmarado]
 cim = "Ami másodszor már nem hangzik el"
 kartya = "elhallgatas"
-tanacs = "Ezek a szavak kétszer hangzanak el, de {hely2} már nincs ott a vége: „{elso}”. Olvasd fel egymás után a kettőt, és tarts csendet ott, ahol a félmondat elmarad. Az okát ne magyarázd meg helyette."
+tanacs = [
+  "Ezek a szavak kétszer hangzanak el, de {hely2} már nincs ott a vége: „{elso}”. Olvasd fel egymás után a kettőt, és hagyd, hogy a hallgató maga vegye észre a hiányt. Te mit kezdenél ezzel az elmaradt félmondattal?",
+  { szoveg = "{Hely2} elmarad ez a rész: „{elso}”. Képzelj el valakit, aki mindkettőt hallotta, és várta a folytatást. Mit kérdezne meg hazafelé?", elkepzelt = true },
+  "{Hely2} már nem halljuk ezt: „{elso}”. Mikor maradt benned egy mondat, amelyre pedig készültél? Innen is el lehet indulni az ige félmondatáig.",
+]
 
 [valtozo]
 cim = "Ugyanaz a mondat, másképp folytatva"
 kartya = "motivum"
-tanacs = "Kétszer indul ugyanúgy a mondat, és másképp folytatódik. {Hely2} már ezt halljuk: „{masodik}”. Mondd el mindkettőt azonos hangsúllyal, hogy a hallgató maga vegye észre a különbséget. Mi történt közben?"
+tanacs = [
+  "Kétszer indul ugyanúgy a mondat, és másképp folytatódik. {Hely2} már ezt halljuk: „{masodik}”. Hogyan lett ugyanabból a kezdetből más folytatás?",
+  "Játssz a várakozással: mondd el az elsőt, kezdd el a másodikat, és állj meg egy pillanatra. A hallgató már tudni véli a végét. Aztán jöhet {hely2}: „{masodik}”.",
+  "Próbáld ki két hangon: az egyik az elején beszél, a másik már a folytatást is ismeri. {Hely2} ezt mondja: „{masodik}”. Kinek a hangján szólalna meg a kettő a gyülekezetedben?",
+]
 
 [refren]
 cim = "Ami újra elhangzik"
 kartya = "motivum"
-tanacs = "Ezek a szavak többször is elhangzanak. Ne foglald össze őket, hanem mondd ki minden alkalommal ugyanúgy. Figyeld meg, ki mondja, és mi változott körülötte két elhangzás között."
+tanacs = [
+  "Ezek a szavak többször is elhangzanak. Mi lenne, ha a prédikációd visszatérő mondata lennének? Mindig ugyanúgy hangozzanak, de mindig más után. Mit hallunk ki belőlük a végén, amit az elején még nem?",
+  "Ugyanaz a mondat tér vissza. Három ember hallja ma: az egyik siet, a másik gyászol, a harmadik régen járt templomban. Melyiküknek mit mond?",
+  "Mondd ki a visszatérő szavakat suttogva, aztán kérdésként, végül bizonyosságként. Melyik illik az első elhangzáshoz, és melyik az utolsóhoz?",
+]
+
+[refren.helyzet.keret]
+tanacs = "Ugyanazokkal a szavakkal kezdődik és végződik a szakasz, mint amikor valaki egy hosszú nap után ugyanazon az ajtón lép be. Mit hallunk másként a végén, miután elhangzott, ami közte van?"
+
+[refren.helyzet.bevezetes]
+tanacs = "Ezek a szavak kétszer hangzanak el. {Hely1} ez vezeti be őket: „{elso}”, {hely2} pedig ez: „{masodik}”. Mi változna, ha a kettőt két ember olvasná fel? Kinek a szájából fáj, és kinek a szájából ad reményt?"
+
+[refren.helyzet.azonos_bevezetes]
+tanacs = "Ezek a szavak kétszer hangzanak el, és mindkétszer ez vezeti be őket: „{elso}”. Ugyanaz a kezdet, ugyanaz a mondat, de közben történt valami. Hol venné észre ezt először a hallgatód?"
+
+[refren.helyzet.kesz]
+tanacs = "Ez a visszatérés a szövegedben már hallható. Mit tesz hozzá a második elhangzás? Próbáld ki azt is, hogy másodszor egészen más embernek mondod."
 
 [lanc]
 cim = "Mozzanatról mozzanatra"
 kartya = "mozdulat"
-tanacs = "{Szo} mozzanat követi egymást egyetlen versben. Mondd ki őket külön-külön, rövid mondatokban, ugyanebben a sorrendben. Magyarázatot ne tegyél közéjük. Ha az ige érzést is megnevez, az is maradjon a helyén."
+tanacs = [
+  "{Szo} mozzanat követi egymást egyetlen versben, mint egy film gyors képei. Melyiknél lassítanál le? A többit mondd el röviden, ennél az egynél állj meg.",
+  { szoveg = "{Szo} mozzanat egyetlen versben. Tegyük fel, hogy valaki végignézte, és este otthon elmeséli: „Először azt hittem…” Melyik mozzanatnál akadna el a szava?", elkepzelt = true },
+  "{Szo} mozzanat egyetlen versben. Kezdd a végéről: mondd el az utolsót, és kérdezd meg, hogyan jutottunk idáig. Aztán menj vissza az elsőhöz.",
+]
+
+[lanc.helyzet.folytatas]
+tanacs = "Az igében „{elso}” után ez következik: „{masodik}”. Folytathatod innen, vagy megállhatsz a kettő között. Mi minden dőlhet el ebben a pillanatban?"
 
 [targy_utja]
 cim = "Egy tárgy útja"
 kartya = "motivum"
-tanacs = "Kövesd végig: „{szo}”. {Hely1} ezt halljuk: „{elso}”. {Hely2} már ezt: „{masodik}”. Mondd el egymás mellett a két pillanatot, és bízd a hallgatóra, mi változott."
+tanacs = [
+  "Kövesd végig: „{szo}”. {Hely1} ezt halljuk: „{elso}”. {Hely2} már ezt: „{masodik}”. Mi minden történt a két pillanat között?",
+  { szoveg = "Ha a tárgyak mesélni tudnának, ez is mesélne: „{szo}”. {Hely1} ezt élte át: „{elso}”. {Hely2} már ezt: „{masodik}”. Mit mondana el rólunk, emberekről?", elkepzelt = true },
+  "Tedd a hallgató elé ezt az egyet: „{szo}”. {Hely1} még így halljuk: „{elso}”, {hely2} már így: „{masodik}”. Van otthon olyan tárgyad, amely szintén két egészen különböző napot látott?",
+]
 
 [ellentetpar]
 cim = "Két szó egymással szemben"
 kartya = "ellentet"
-tanacs = "Ez a két szó egymással szemben áll. Adj mindkettőnek egy-egy rövid mondatot az igéből, egyforma hosszút. Az összehasonlítást hagyd a hallgatóra."
+tanacs = [
+  "Két szó áll itt egymással szemben. Adj mindkettőnek egy-egy rövid jelenetet. Melyikben ismerne magára ma a legtöbb hallgatód?",
+  "Hogyan jut el valaki az egyik szótól a másikig? Keresd meg az igében azt a pontot, ahol a fordulat történik, és onnan indítsd a történetet.",
+  "Két ember lakik egy házban: az egyiknek a napját az első szó írja le, a másikét a második. Mit nem értenek egymásból? Innen lépj át az igéhez.",
+]
 
 [kerdessor]
 cim = "Kérdés kérdés után"
 kartya = "kerdes"
-tanacs = "{Szo} kérdés hangzik el egymáshoz közel. Mondd ki őket egymás után, mindegyik után hagyj egy lélegzetnyi csendet, és csak a végén felelj. Figyeld meg, ki kérdez, és kitől várna választ."
+tanacs = [
+  "{Szo} kérdés hangzik el egymáshoz közel. Melyik állít meg téged is? Tedd azt a középpontba, és ne siess a válasszal.",
+  "{Szo} kérdés, gyors egymásutánban. Mintha mindegyiket más tenné fel a gyülekezetből: egy tizenéves, egy fáradt anya, valaki, aki már csak megszokásból jön. Melyik kérdés kié lenne?",
+  "{Szo} kérdés egymás mellett. Mi volna a következő, amelyet már senki sem mer kimondani? Lehet, hogy éppen azzal érdemes kezdeni.",
+]
 
 [szo_es_hatas]
 cim = "A kimondott szó, és ami utána lesz"
 kartya = "hang"
-tanacs = "Előbb ez a mondat hangzik el, és utána történik valami: „{masodik}”. A kettő közé ne tegyél magyarázatot, csak egy rövid szünetet. Így a hallgató is a szó után várja, mi lesz."
+tanacs = [
+  "Előbb ez a mondat hangzik el, azután ez történik: „{masodik}”. Mennyi idő fér a kettő közé? Hagyj ott annyi helyet, hogy a hallgató is várja, mi lesz.",
+  { szoveg = "Meséld el valakinek a helyéről, aki hallja a mondatot, de még nem tudja, hogy ez következik: „{masodik}”. Mire számítana?", elkepzelt = true },
+  "Melyik mondat fordította meg egyszer a te napodat? Itt is egy mondat után történik valami: „{masodik}”. A kettő együtt erős kezdés lehet.",
+]
 
 [felsorolas]
 cim = "A hosszú sor ereje"
 kartya = "elobeszed"
-tanacs = "Ne rövidítsd le ezt a sort. Mondd ki tagonként, egyenletes tempóban, és az utolsó után állj meg. A sor hossza maga is mond valamit."
+tanacs = [
+  "Ne rövidítsd le ezt a sort, a hossza is mond valamit. Melyik tagnál kapná fel a fejét a hallgatód, mert magára ismer?",
+  "Minden tag mögött lehet egy arc vagy egy történet. Válassz ki egyet, és adj neki egyetlen mondatot. A többi vonuljon el mögötte, sorban.",
+  "Mit írna a sor végére a te gyülekezeted, ha volna ott még egy üres hely? Tedd fel nekik ezt a kérdést, mielőtt továbbmész.",
+]
 
 [hiany]
 cim = "Aki vagy ami hiányzik"
 kartya = "elhallgatas"
-tanacs = "Az ige itt azt mondja el, ami nem történik meg. Mutasd meg az üres helyet: ki nem szól, ki nem ad, ki nincs ott? Csak azt mondd ki, amit az ige megmutat, a többit hagyd meg kérdésnek."
+tanacs = [
+  "Az ige itt azt mondja el, ami nem történik meg. Ki vagy mi hiányzik innen? Rajzold köré a képet, és hagyd üresen a helyét, hogy a hallgató próbálja betölteni.",
+  "Mire számítanánk itt? Mondd ki előbb azt, és csak utána, amit az ige mond. Mit árul el rólunk a kettő közötti különbség?",
+  "Hol találkoztál ilyen hiánnyal: egy üres székkel, egy elmaradt hívással, egy ki nem mondott szóval? Kezdheted ott is, és onnan léphetsz az igéhez.",
+]
 
 [odafordulas]
 cim = "Amikor a beszédből imádság lesz"
 kartya = "megszolitas"
-tanacs = "{Hely1} még Istenről beszél: „{elso}”. {Hely2} már hozzá fordul. Tedd hallhatóvá ezt a fordulást: állj meg előtte, és a második mondatot úgy mondd, mint aki tényleg megszólít valakit."
+tanacs = [
+  "{Hely1} még Istenről beszél: „{elso}”. {Hely2} már hozzá fordul. Mi történhet két mondat között, hogy a „róla” helyett „te” lesz?",
+  "{Hely1} így szól: „{elso}”. {Hely2} már megszólítás. Mint amikor valakiről beszélünk, és kiderül, hogy végig ott volt a szobában. Hol fordulhatna át a te gondolatod is imádságba?",
+]
 
 # --- a lelkész gondolata és az ige között ---
 
 [fogalom]
 cim = "A gondolatod, ahogyan az ige mutatja"
 kartya = "reszlet"
-tanacs = "A gondolatod fogalommal mondja: {szo}. Az ige itt valami láthatót ad: „{masik}”. Elmondható-e vele ugyanaz? Ha igen, kezdd ezzel, és utána próbáld ki, kell-e még a fogalom."
+tanacs = [
+  "A gondolatod fogalommal mondja: {szo}. Az ige itt valami láthatót ad: „{masik}”. Mi lenne, ha ezzel kezdenéd, és a fogalmat csak a végén mondanád ki?",
+  "Hogyan magyaráznád el egy hétévesnek, mi az, hogy {szo}, ha csak ez állna rendelkezésedre: „{masik}”? Írd le az első két mondatot.",
+  "Az igében ez látszik: „{masik}”. A te szavad rá: {szo}. Hol láttad ezt utoljára a templom falain kívül?",
+]
 
 [sajat_hasonlat]
 cim = "A te képed és az ige képe"
 kartya = "hasonlat"
-mai = true
-tanacs = "Saját képet választottál. Mondd ki magadnak, melyik egy ponton segít, és hol mondana már mást, mint az ige. Ha az ige is ad képet, próbáld el egyszer azzal is, és hasonlítsd össze a kettőt."
+tanacs = [
+  "Saját képet választottál. Játssz vele tovább: mi történik benne a következő pillanatban? És hol mond már mást, mint az ige?",
+  "Nézd meg a képedet más szemével: mit látna benne egy gyerek, és mit valaki, aki most nehéz napokat él? Ha az ige is ad képet, tedd mellé. Melyik mutat többet?",
+]
 
 [gondolat_ellentet]
 cim = "A mondatodnak két oldala van"
 kartya = "ellentet"
-tanacs = "A gondolatodban fordulat van. Keress az igében mindkét oldalához egy-egy szót vagy mozdulatot, és mondd el őket egymás mellett. A „hanem” vagy a „mégis” előtt vegyél levegőt."
+tanacs = [
+  "A gondolatodban fordulat van. Mutass meg valakit a fordulat előtt és valakit utána. Lehet, hogy ugyanaz az ember?",
+  "Két oldala van a mondatodnak. Melyiket hiszi el könnyebben a hallgatód? Kezdd azzal, és onnan vidd át a másikhoz.",
+  "Keress az igében mindkét oldalhoz egy szót vagy egy mozdulatot. Mi lenne, ha csak ezt a kettőt tennéd egymás mellé, és a „hanem” vagy a „mégis” a hallgatóban szólalna meg?",
+]
 
 # --- egyetlen szóra vagy mondatra épülő ötletek ---
 
 [reszlet]
 cim = "Egyetlen részlet"
 kartya = "reszlet"
-tanacs = "Maradj ennél az egy dolognál: „{szo}”. Mondd el az ige szavaival, hol van, és mi történik vele. A jelentését csak azután bontsd ki, amikor a hallgató már maga előtt látja."
+tanacs = [
+  { szoveg = "Menj egészen közel ehhez: „{szo}”. Milyen lehetett látni vagy megérinteni? Mi az, amit csak közelről vesz észre az ember? Egyetlen megfigyelésből is elindulhat egy történet.", elkepzelt = true },
+  "Mi lenne, ha ezzel az egy dologgal kezdenéd: „{szo}”? Semmi bevezetés, csak ez. Mikor jönne rá a hallgató, miért éppen ezt mutattad meg?",
+  "Állj meg ennél: „{szo}”. Hol találkozik ma ilyesmivel az, aki vasárnap a padban ül? Kösd össze a két pillanatot egyetlen mondattal.",
+  "Ha csak egyetlen dolgot vihetnél magaddal ebből a szakaszból a szószékre, lehetne ez: „{szo}”. Mit árul el arról, ami körülötte történik?",
+]
 
 [nezopont]
 cim = "Valaki más helyéről"
 kartya = "nezopont"
-tanacs = "Állj most annak a helyére, akiről ritkábban esik szó: {szo}. Mit lát, mit hall, mikor érti meg, mi történik? Amit az ige nem mond el róla, azt hagyd meg kérdésnek."
+tanacs = [
+  { szoveg = "Nézd most innen a történetet: {szo}. Este otthon megkérdezik: „Na, mi történt?” Mi lenne az első mondat, és mi az, ami csak később kerül elő?", elkepzelt = true },
+  { szoveg = "Írj három mondatot egyes szám első személyben erről a helyről: {szo}. Kezdd így: „Én csak azt láttam, hogy…”", elkepzelt = true },
+  "Képzeletben ülj le beszélgetni. Veled szemben: {szo}. Mi az első kérdésed? Lehet, hogy a gyülekezet is éppen ezt kérdezné.",
+]
 
 [hallhato]
 cim = "Kezdd azzal, ami hallatszik"
 kartya = "hang"
-tanacs = "Kezdd a hanggal, ne a magyarázattal: „{szo}”. Csak azt mondd el róla, amit az ige is elárul: mi vagy ki szólal meg, és ki hallja. Utána tarthatsz szünetet, de a jelenetbe csak akkor tegyél csendet, ha az ige is említi."
+tanacs = [
+  "Kezdd a hanggal: „{szo}”. Mit hallana, aki csukott szemmel van jelen? Amit az ige megnevez, azt mondd el, a többit kérdezd meg.",
+  "Mondd ki hangosan a mondatot, amelyben ez áll: „{szo}”. Aztán mondd el suttogva is. Melyik visz közelebb ehhez a pillanathoz?",
+  "Van olyan hang, amelyet évek óta magaddal hordasz? Meséld el egy mondatban, és onnan érkezz meg ehhez: „{szo}”.",
+]
 
 [hallhato.szavak]
-"szél" = "Itt szél támad: „{szo}”. Mondd el, mit tesz az ige szerint. A hangját csak akkor írd le, ha az ige is megteszi."
-"csend" = "Itt a csend is beszél: „{szo}”. Mondd el, mi hallgat el, aztán hagyd, hogy a gyülekezet is hallja ezt a csendet, mielőtt továbbmész."
+"szél" = "Itt szél támad: „{szo}”. Mit tesz az ige szerint, és mibe kapaszkodik ilyenkor az ember? Kezdheted a kapaszkodással is."
+"csend" = "Itt a csend is beszél: „{szo}”. Mi hallgat el, és mi válik ettől hallhatóvá? Engedd, hogy a gyülekezet is belehallgasson, mielőtt továbbmész."
 
 [erintes]
 cim = "Kövesd a mozdulatot"
 kartya = "mozdulat"
-tanacs = "Ezt az ige is láthatóvá teszi: „{szo}”. Mondd el egyetlen mondatban, ki mit tesz, és maradj annál a mozdulatnál, amelyet az ige megnevez. Az érzést bízd rá."
+tanacs = [
+  "Melyik hétköznapi mozdulat áll ehhez a legközelebb: „{szo}”? Egy intés, egy becsukott ajtó, egy elé tett tányér? Tedd a kettőt egymás mellé.",
+  { szoveg = "Lassítsd le ezt a mozdulatot: „{szo}”. Mit látna belőle, aki éppen mellette áll, és mit nem értene még? Egyetlen mondat is elég.", elkepzelt = true },
+  "Mutasd meg előbb magadnak, szavak nélkül: „{szo}”. Aztán írd le, mit vettél észre közben. Lehet, hogy ez lesz az első mondatod.",
+]
 
 [motivum]
 cim = "Visszatérő motívum"
 kartya = "motivum"
-tanacs = "Ugyanaz tér vissza több helyen: {szo}. Mondd ki az elején, és hozd vissza a végén. Mi változott meg közben körülötte?"
+tanacs = [
+  "Ugyanaz tér vissza több helyen: {szo}. Mi lenne, ha ez fűzné össze az egész prédikációt? Hangozzék el az elején, tűnjön el, és térjen vissza a végén, amikor már többet jelent.",
+  "Figyeld, hányszor kerül elő: {szo}. Az elsőnél még átsiklunk fölötte. Mit veszünk észre a másodiknál, és mit az utolsónál?",
+  "A te hetedben mi tért vissza újra meg újra: egy mondat, egy gond, egy ének? Tedd mellé azt, ami itt tér vissza: {szo}. Mit kezdenek egymással?",
+]
 
 [hasonlat]
 cim = "Az ige saját képe"
 kartya = "hasonlat"
-tanacs = "Itt maga az ige ad képet. Bontsd ki ezt, mielőtt újat keresnél. Figyeld meg, mi követi: ha több kép vagy cselekvés áll egymás után, a sorrendjük is mond valamit."
+tanacs = [
+  "Itt maga az ige ad képet. Lépj bele: mi van közel, mi van távol, mi mozdul? Csak azután jöjjön a kérdés, hogy miért éppen ezt a képet kaptuk.",
+  "Milyen képet mondana ugyanerre ma egy pék, egy ápoló vagy egy buszsofőr? Játssz el vele, aztán térj vissza az igéhez. Mit tud az ő képe, amit a másik nem?",
+  "Vidd tovább a képet egy lépéssel, és figyeld meg, meddig bírja. Ahol elengeded, ott is születhet jó mondat: „Eddig hasonlít. De innen…”",
+]
 
 [parhuzam]
 cim = "Hétköznapi párhuzam"
 kartya = "parhuzam"
-mai = true
-tanacs = "Előbb az igében keresd meg, miből látszik ez: {szo}. Utána keress olyan mai helyzetet, amely ebben az egy vonásban hasonlít rá. Ha az a lényeg, ki teszi meg az első lépést, a párhuzamban is ő tegye meg."
+tanacs = [
+  "Hol találkoztál ezzel mostanában: {szo}? Lehet egy konyha, egy váróterem, egy buszmegálló. Olyan pillanatot keress, amelyet egyetlen mondatban el tudsz mesélni. Ha fontos, ki lép először, a párhuzamban is ő lépjen.",
+  "Kezdj el egy történetet így: „Reggel még nem tudta, hogy…” Olyasvalakiről szóljon, akinek a napjában megjelenik ez: {szo}. Hol ér össze az igével?",
+  "Hogyan néz ki ez kedden délután, munka után: {szo}? Adj hozzá egy helyet, egy embert és egy apró döntést. Egyetlen közös vonás elég az igével.",
+  "Mit mesélne erről valaki, aki tegnap a saját életében találkozott vele: {szo}? Kezdd az ő mondatával, és hagyd, hogy az ige beszélgetni kezdjen vele.",
+]
 
 [kerdes]
 cim = "Az ige kérdése"
 kartya = "kerdes"
-tanacs = "Ezt a kérdést ne válaszold meg azonnal. Olvasd fel, tarts szünetet, és hagyd, hogy a hallgató előbb magában feleljen rá."
+tanacs = [
+  "Hol hangozhatna el ma ugyanez a kérdés: egy kórházi ágynál, egy konyhaasztalnál, egy parkolóban? Vidd oda, és csak azután térj vissza az igéhez.",
+  "Tedd fel a kérdést háromféleképpen: kíváncsian, csalódottan, reménykedve. Melyik hangot hallod az igében?",
+  "Mit felelnénk erre udvariasságból, és mit éjjel kettőkor? Hagyd, hogy a hallgató előbb a saját válaszával találkozzon.",
+]
+
+[kerdes.helyzet.sajat]
+cim = "A szöveged kérdése"
+tanacs = "Kérdéssel zárul a szöveged. Ki tenné fel így, és kinek? Ha a hallgatónak magában kell felelnie rá, hagyj időt, mielőtt továbbmész. Ha tőled várja a feleletet, a következő mondat legyen az."
 
 [megszolitas]
 cim = "Kinek szól a mondat?"
 kartya = "megszolitas"
-tanacs = "Állj meg a megszólítás előtt: „{szo}”. Mondd el, ki hallotta először ezt a szót, és csak utána fordulj vele a gyülekezethez."
+tanacs = [
+  "Kihez szól ez a szó: „{szo}”? Előbb keresd meg, ki hallotta először. Aztán gondolj valakire a negyedik padban. Mi történik, ha ő is magára veszi?",
+  "Mi lenne, ha levélként mondanád el? Az ige szava ez: „{szo}”. Kinek írnád ma, és mi volna az első mondat a megszólítás után?",
+]
 
 [kimerevites]
 cim = "Kimerevített pillanat"
 kartya = "latvany"
-tanacs = "Állítsd meg itt a történetet, mint egy filmkockát. Az ige szerint ki hol van ebben a pillanatban, és merre mozdul? Mondj róla egy mondatot jelen időben, és csak aztán menj tovább."
+tanacs = [
+  { szoveg = "Állítsd meg itt a történetet, mint egy filmkockát, és járd körbe. Ki hol áll, ki merre néz? Amit az ige nem mond el, azt kérdezd: „Vajon…?”", elkepzelt = true },
+  "Ha csak ez az egy kép maradna meg a történetből, mit értene belőle az, aki a többit nem ismeri? Írj alá egyetlen mondatos képaláírást.",
+  "Mi történt közvetlenül előtte, és mi jön utána? Mondd el ezt az egy pillanatot jelen időben, mintha még semmi nem dőlt volna el.",
+]
+
+[kimerevites.helyzet.folytatas]
+tanacs = "Az igében „{elso}” után ez következik: „{masodik}”. Állítsd meg a képet a kettő között. Mit remélne vagy mitől tartana itt, aki még nem ismeri a folytatást?"
 
 [lathato]
 cim = "Látható és láthatatlan"
 kartya = "latvany"
-tanacs = "Mutasd meg előbb azt, amit le lehetne fényképezni: „{szo}”. Utána mondd ki, ami a képen nem látszana: „{masik}”. A kettő között elég egyetlen mondat."
+tanacs = [
+  "Ezt le lehetne fényképezni: „{szo}”. Ezt nem: „{masik}”. Hogyan mutatnád meg a másodikat valakinek, aki csak a fényképet látja?",
+  "Adj címet egy képnek, amelyen ez látszik: „{szo}”. A címből viszont ezt is érezzük meg: „{masik}”. Három próbálkozás, és az egyik lehet játékos is.",
+]
 
 [felismeres]
 cim = "Fokozatos felismerés"
 kartya = "elhallgatas"
-tanacs = "Itt fordul meg a gondolat. Mondd végig, ami előtte van, mintha még nem tudnád a folytatást. A fordulat előtt vegyél levegőt, és ne áruld el előre, mi következik."
+tanacs = [
+  "Itt fordul meg a gondolat. Meséld végig, ami előtte van, mintha még nem tudnád a folytatást. Mit gondolna a hallgató, ha itt félbehagynád?",
+  "Kinek jó hír ez a fordulat, és kinek kényelmetlen? Keress két embert, és kísérd át mindkettőt ezen az egy mondaton.",
+  "Kezdd a fordulattal, és csak utána mondd el, honnan jöttünk. Mit nyer így a történet?",
+]
 
 [ellentet]
 cim = "Két kép egymás mellett"
 kartya = "ellentet"
-tanacs = "Az ige itt két dolgot állít szembe egymással. Mondd el egymás mellett a kettőt, azonos hosszúságban. A „hanem” előtt vegyél levegőt, és a magyarázatot hagyd a végére."
+tanacs = [
+  "Az ige itt két dolgot állít szembe egymással. Az elsőt sokszor mi is így gondoljuk. Add egy ismerős figura szájába, aztán jöjjön a „hanem”, az ige szavaival.",
+  "Két ajtó, két mondat. Melyiken lépnénk be megszokásból, és hová nyílik a másik? Meséld el mindkettőt ugyanolyan röviden.",
+  "Mi változna holnap reggel, ha komolyan vennénk a mondat második felét? Keress rá egyetlen apró, látható jelet.",
+]
 
 [felszolitas]
 cim = "A felszólítás egyetlen napon"
 kartya = "kozvetlen"
-mai = true
-tanacs = "Az ige itt kér valamit: „{szo}”. Előbb mondd ki közvetlenül, és hagyj utána csendet. Ha jelenet is kell mellé, mutasd meg egyetlen napon, egyetlen ember életében, hol kezdődne el."
+tanacs = [
+  "Az ige itt kér valamit: „{szo}”. Hol kezdődne ez holnap reggel: az ajtóban, a telefonnál, az asztalnál? Mutass meg egyetlen embert, aki éppen nekifog.",
+  "Mi az első kifogás, amely eszünkbe jut erről: „{szo}”? Mondd ki szeretettel, egy kis humorral. Utána hangozzék el újra az ige.",
+  "Ki jut eszedbe elsőként erről: „{szo}”? Mi az az egy dolog, amelyet tőle láttál, és amelyet név nélkül is el tudsz mesélni?",
+]
 
 [sajat_kep]
 cim = "A már kiválasztott kép"
 kartya = "motivum"
-mai = true
-tanacs = "Ezt a képet egyszer már kiválasztottad. Adj hozzá egyetlen igét, amely megmutatja, mi történik benne, és olvasd fel így, magyarázat nélkül."
+tanacs = [
+  "Ezt a képet egyszer már kiválasztottad. Mi fogott meg benne? Indítsd el: ki lép be, mi mozdul meg, mi marad nyitva?",
+  "Tedd ezt a képet a gondolat elejére, aztán hozd vissza a végén egyetlen változással. Mi legyen az az egy dolog, ami más lett?",
+]
 
 [vazlat_irany]
 cim = "Ami már ott van a vázlatodban"
 kartya = "latvany"
-tanacs = "Ezt az irányt a vázlatod már megadta. Írd le egyetlen jelenetként: egy hely, egy ember, egy mozdulat."
+tanacs = [
+  "Ezt az irányt a vázlatod már megadta. Csinálj belőle jelenetet: egy hely, egy ember, egy mozdulat. Mi az első mondat?",
+  "Mondd el ezt az irányt úgy, mintha a hallgató már ott állna benne: „Látod ott…?” Mit vesz észre először?",
+]
 
 [jelzo]
 cim = "Mozdulat a jelző helyett"
 kartya = "mozdulat"
-tanacs = "Ezt írtad: „{szo}”. Próbálj ki mellette egy megfigyelhető mozdulatot, aztán olvasd fel a jelző nélkül is. Ha a jelző hordoz valamit, ami nélküle elveszne, tartsd meg."
+tanacs = [
+  "Ezt írtad: „{szo}”. Mit látott vagy hallott az, aki ezt érezte? Írd le azt, és nézd meg, kell-e még mellé a jelző. Ha többet tud, maradjon.",
+  "Ezt írtad: „{szo}”. Mutasd meg ugyanezt egy mozdulattal, egy tárggyal vagy egy félbehagyott mondattal. Melyik mond többet: az új vagy a régi?",
+]
 
 [szunet]
 cim = "Hol vennél levegőt?"
 kartya = "elobeszed"
-tanacs = "Egy mondatod {szo} szóból áll. Mondd ki hangosan: ahol új szereplő vagy új gondolat jön, ott kezdj új mondatot, és nevezd meg újra, ki cselekszik."
+tanacs = [
+  "Egy mondatod {szo} szóból áll. Mondd ki hangosan: ahol új szereplő vagy új gondolat jön, ott új mondat is indulhat.",
+  "Egy mondatod {szo} szóból áll. Mintha telefonon mesélnéd: hol szólna közbe a másik, hogy „Várj, ki ment oda?” Ott kezdj új mondatot.",
+]
+
+[szunet.helyzet.kettozes]
+cim = "Kétszer áll a szövegedben"
+tanacs = "Ez a rész szó szerint kétszer szerepel a kártyádon. Ha szándékosan ismétled, hagyd meg, és mondd ki mindkétszer ugyanúgy. Ha véletlenül került be újra, az egyiket kitörölheted."
 
 [vetites]
 cim = "Aki csak hallja"
 kartya = "elobeszed"
-tanacs = "A szövegedben ez áll: „{szo}”. Mondd ki azt is, mire mutatnál, hogy az is követni tudja, aki csak a hangodat hallja."
+tanacs = [
+  "A szövegedben ez áll: „{szo}”. Hogyan mesélnéd el ugyanezt a rádióban? Mondd el azt a részletet, amelytől az is látja, aki csak a hangodat hallja.",
+  "A szövegedben ez áll: „{szo}”. Valaki az utolsó sorból nem látja. Mi az az egy dolog, amelyet a fülébe súgnál róla?",
+]
 
 [altalanos]
 cim = "Indulj egyetlen cselekvéssel"
 kartya = "reszlet"
-mai = true
-tanacs = "Képzeld el, hol találkozik valaki ezzel a kérdéssel hétfő reggel. Kezdd egyetlen mozdulattal, amelyet a hallgató maga elé tud képzelni."
+tanacs = [
+  "Hol találkozik valaki ezzel a kérdéssel hétfő reggel? Adj neki egy helyet és egyetlen mozdulatot, és indítsd el a történetet.",
+  "Kezdd így: „Volt egyszer valaki, aki…” Írd tovább három mondattal, és csak azután nézd meg, hol találkozik az igével.",
+  "Mi lenne, ha az utolsó mondatoddal kezdenéd? Mondd ki, és hagyd, hogy a hallgató kíváncsi legyen, hogyan jutsz el odáig.",
+]
+
+# A keves_kep helyzet akkor jön, ha a szakasz nem jelenet, és alig van benne látható dolog.
+[altalanos.helyzet.keves_kep]
+cim = "Kép nélkül is megszólal"
+tanacs = [
+  "Ebben a szakaszban kevés látható dolgot találtam, és nem is kell képet erőltetned rá. Mi a tétje? Mondd el egyetlen mondatban, mi hiányozna nekünk, ha ezt senki sem írta volna le.",
+  "Ebben a szakaszban kevés látható dolgot találtam, és nem is kell képet erőltetned rá. Hogyan mondanád el egy konfirmandusnak a padon ülve? Melyik szónál kérdezne vissza?",
+  "Ebben a szakaszban kevés látható dolgot találtam, és nem is kell képet erőltetned rá. Melyik kérdésre felel? Mondd ki előbb a kérdést úgy, ahogyan ma tenné fel valaki.",
+]
 
 [altalanos_nezopont]
 cim = "Ki látná másként?"
 kartya = "nezopont"
-tanacs = "Gondold végig, ki van még jelen, akiről nem szoktunk beszélni. Mondd el ugyanazt a pillanatot egyetlen mondatban az ő helyéről."
+tanacs = [
+  "Ki ülne le úgy a padba, hogy éppen ezzel nem ért egyet? Írd le az ellenvetését egy mondatban, és kezdj el beszélgetni vele.",
+  "Gondold végig, ki van még jelen, akiről nem szoktunk beszélni. Hogyan mondaná el ugyanezt a pillanatot egyetlen mondatban?",
+]
+
+[altalanos_nezopont.helyzet.keves_kep]
+cim = "Ki szólna közbe?"
+tanacs = [
+  "Engedd, hogy valaki közbeszóljon: „De hát…” Lehet fáradt, kételkedő vagy éppen túl buzgó. Mit kérdezne, és melyik mondat felel neki a szakaszból?",
+  "Kinek jó hír ez, és kinek nehéz? Mondd el ugyanazt a mondatot mindkettőjüknek. Mi változik közben a hangodban?",
+]
 
 [altalanos_keret]
 cim = "Ugyanaz az elején és a végén"
 kartya = "motivum"
-tanacs = "Válassz egy egyszerű tárgyat vagy mondatot, amellyel elkezded. Térj vissza hozzá a végén, és mutasd meg, mi lett más."
+tanacs = [
+  "Válassz egy egyszerű tárgyat vagy mondatot, amellyel elkezded. Térj vissza hozzá a végén. Mi lett közben más?",
+  "Írd fel egy cédulára azt a mondatot, amelyet haza szeretnél adni. Hol hangozzék el először, és hol utoljára?",
+]
+
+[altalanos_keret.helyzet.keves_kep]
+cim = "Egy mondat, amely megmarad"
+tanacs = [
+  "Válaszd ki a szakasz egyetlen mondatát, amelyet haza szeretnél adni. Honnan indul, mire felel, hová visz? Ez a három lépés kép nélkül is megtarthatja a prédikációt.",
+  "Mondd el a szakasz gondolatát három egyre rövidebb mondatban. Ami a harmadikban is megmarad, azzal kezdhetsz, és azzal térhetsz vissza.",
+]
 
 # --- kidolgozott ötletek ---
 #

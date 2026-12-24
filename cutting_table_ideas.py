@@ -30,6 +30,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import cutting_table_draft as draft
 import cutting_table_relations as relations
 
 LIBRARY_DIR = Path(__file__).with_name("idea_library")
@@ -42,6 +43,8 @@ PER_METHOD = 2
 # Ha az igéből kevés kapaszkodó adódik (vagy nincs betöltött szöveg).
 GENERAL_METHODS = ("altalanos", "altalanos_nezopont", "altalanos_keret")
 LONG_SENTENCE_WORDS = 28
+# Ennél kevesebb látható dolog versenként: nem erőltetünk képet a szakaszra.
+FEW_VISIBLE = 0.2
 
 _CONCRETE = ("targy", "erintes", "hang", "mozdulat")
 _PEOPLE = ("szereplo", "nev")
@@ -131,6 +134,8 @@ class Idea:
     related: bool = False  # a kártyára írt szöveghez kapcsolódik
     own: bool = False  # a lelkész szövegére épül: annak változásával érvényét vesztheti
     word: str = ""  # a szó, amelyre a módszer mutat
+    situation: str = ""  # a módszeren belüli helyzet, amelyhez a tanács igazodik
+    imagined: bool = False  # a tanács bibliai jelenetbe képzel bele valamit
 
 
 @dataclass(frozen=True)
@@ -157,6 +162,8 @@ class _Hit:
     first: str = ""
     second: str = ""
     where: tuple[str, str] = ("", "")
+    situation: str = ""  # a módszer `helyzet` tanácsai közül ez illik ide
+    turn: int = 0  # a tanács hányadik változata szóljon
 
 
 # ---------------------------------------------------------------------------
@@ -321,6 +328,31 @@ def split_verses(passage_text: str, reference: str = "") -> tuple[Verse, ...]:
     return tuple(out)
 
 
+# A zsoltár felirata („A karmesternek: … kezdetű ének dallamára. Dávid zsoltára.”)
+# nem része a zsoltárnak: nem lehet belőle kép, hang vagy szereplő.
+_SUPERSCRIPTION_RE = re.compile(
+    r"\b(?:karmesternek|éneklőmesternek|zsoltára|zsoltáréneke|tanítókölteménye|bizonyságtétele|Zarándokének|Zsoltárének"
+    r"|Emlékeztetőül|templomszentelési ének|Hálaadó zsoltár|[Gg]rádicsok éneke|[Hh]angszerre|dallamára|szombatnapra)\b"
+    r"|\b(?:Dávid|ember|emberének) (?:imádsága|éneke|dicsérete)\b|\b(?:Dávidé|Salamoné|Ászáfé|fiaié|Zsoltár|Ének)$"
+    r"|^(?:Ének )?(?:magas|[Mm]ély) hangra$|^Dávidé\b|^A szeretet éneke$|\babból az időből, (?:a?mikor)\b"
+)
+
+
+def _without_superscription(verses: tuple[Verse, ...]) -> tuple[Verse, ...]:
+    """Csak az ötletkereséshez: a versek száma, sorrendje és jele marad."""
+    out: list[Verse] = []
+    for verse in verses:
+        goes_on = verse.number == 2 and bool(out) and out[-1].number == 1 and not out[-1].text
+        if verse.number == 1 or goes_on:
+            pieces = list(re.finditer(r"[^.!?]+(?:[.!?]+[”»\"]?|$)", verse.text))[:6]
+            marked = [n for n, p in enumerate(pieces) if _SUPERSCRIPTION_RE.search(p.group(0).strip(" .!?”»\""))]
+            # Az első felirati mondat előtt legfeljebb egy szakaszcím állhat.
+            if marked and marked[0] <= 1:
+                verse = replace(verse, text=verse.text[pieces[marked[-1]].end() :].strip())
+        out.append(verse)
+    return tuple(out)
+
+
 # ---------------------------------------------------------------------------
 # Találatok az igében
 # ---------------------------------------------------------------------------
@@ -362,6 +394,11 @@ def _snippet(text: str, surface: str, around: int = 4) -> str:
         + " ".join(left + right).strip(" ,;:–-")
         + (" …" if len(after) > around + 1 else "")
     )
+
+
+def _reference(text: str) -> str:
+    """„22,1–14” = „22, 1-14”"""
+    return re.sub(r"[\s.]", "", text).replace("–", "-").replace("—", "-")
 
 
 def _with_article(word: str) -> str:
@@ -409,6 +446,8 @@ class _Reader:
     """Egy igeszakasz és a lelkész anyaga, egyszer végigolvasva."""
 
     def __init__(self, ctx: IdeaContext) -> None:
+        if ctx.book.upper() == "PSA":
+            ctx = replace(ctx, verses=_without_superscription(ctx.verses))
         self.ctx = ctx
         self.words: list[_Word] = [
             _Word(token, v, i, category, lemma)
@@ -485,12 +524,21 @@ class _Reader:
         tags = lemmas(f"{first} {second}")
         score = 12.0 * any(self.card.get(lemma) for lemma in tags) + 5.0 * any(self.own.get(lemma) for lemma in tags)
         score += 15.0 * any(v.number in self.ctx.card_verses for v in verses)
-        anchor, word = first, relation.word
+        anchor, word, situation = first, relation.word, ""
         if kind == "elmarado":
             anchor = second
         elif kind == "lanc":
             anchor = first.replace(", ", " · ")
             score += 2.0 * (int(word) - relations.MIN_CHAIN)
+            situation, first, second = self._started(relation.verses[0], first, second)
+        elif kind == "refren":
+            if draft.already_returns(self.ctx.spoken, first):
+                situation = "kesz"
+            elif relation.frame:
+                situation = "keret"
+            elif relation.intros:
+                first, second = relation.intros
+                situation = "azonos_bevezetes" if first.casefold() == second.casefold() else "bevezetes"
         elif kind == "targy_utja":
             # „csónak” a szótárban, „hajóban” az igében: az ige szava látszódjék.
             seen = next((t for t in _tokens(f"{first} {second}") if ("targy", word) in _classify(t)), word)
@@ -515,8 +563,15 @@ class _Reader:
             second=second,
             where=(_in_verse(verses[0].label) or "előbb", _in_verse(verses[-1].label) or "később"),
             tags=frozenset(tags),
-            key=f"{kind}:{verses[0].label}:{(relation.word if kind == 'targy_utja' else first)[:24]}",
+            key=f"{kind}:{verses[0].label}:{(relation.word if kind == 'targy_utja' else relation.first)[:24]}",
+            situation=situation,
         )
+
+    def _started(self, verse: int, first: str = "", second: str = "") -> tuple[str, str, str]:
+        """Ha a lelkész szövege már ennek a versnek a mozzanatairól szól: melyiknél
+        tart, és mi következik utána az igében."""
+        found = draft.progress(self.ctx.spoken, self.ctx.verses[verse].text)
+        return ("folytatas", *found) if found else ("", first, second)
 
     # --- a lelkész gondolata és az ige között ---
 
@@ -555,6 +610,7 @@ class _Reader:
 
     def words_in_scene(self) -> None:
         seen: set[tuple[str, str]] = set()
+        frozen: set[int] = set()
         for word in self.words:
             method = {"targy": "reszlet", "hang": "hallhato", "erintes": "erintes"}.get(word.category)
             if method and (method, word.lemma) not in seen:
@@ -570,6 +626,10 @@ class _Reader:
                 if ("kimerevites", word.lemma) not in seen:
                     seen.add(("kimerevites", word.lemma))
                     self._word_hit("kimerevites", word)
+                    if word.verse not in frozen:  # egy vershez egyszer elég
+                        frozen.add(word.verse)
+                        hit = self.hits[-1]
+                        hit.situation, hit.first, hit.second = self._started(word.verse)
 
     def viewpoint(self) -> None:
         people = [w for w in self.words if w.category in _PEOPLE and not self._only_mentioned(w)]
@@ -810,6 +870,16 @@ class _Reader:
                         key=surface,
                     )
                 )
+        twice = draft.doubled(ctx.spoken)
+        if twice:
+            self.hits.append(
+                _Hit("szunet", 53, _clip(twice, 16), kind="A szövegedből", tags=_ANY, key="kettozes", situation="kettozes")
+            )
+        question = draft.closing_question(ctx.spoken)
+        if question:
+            self.hits.append(
+                _Hit("kerdes", 34, _clip(question, 16), kind="A szövegedből", tags=_ANY, key="sajat", situation="sajat")
+            )
         longest = max(re.split(r"[.!?…\n]+", ctx.spoken or ""), key=lambda s: len(s.split()), default="")
         count = len(longest.split())
         if count >= LONG_SENTENCE_WORDS:
@@ -827,7 +897,44 @@ class _Reader:
         self.requests()
         self.address()
         self.own_material()
+        self._take_turns()
         return self.hits
+
+    @property
+    def few_images(self) -> bool:
+        """Nem jelenet, nincs saját hasonlata, és alig van benne látható dolog:
+        levélrészlet, tanítás, nemzetségtábla."""
+        if self.narrative or not self.ctx.verses or any(h.method == "hasonlat" for h in self.hits):
+            return False
+        visible = {w.lemma for w in self.words if w.category in _CONCRETE}
+        return len(visible) < FEW_VISIBLE * len(self.ctx.verses)
+
+    def without_forced_images(self) -> list[_Hit]:
+        """Kép helyett a gondolat tétje, hallgatója és megmaradó mondata; az
+        egyszer említett fogalomhoz itt nem kérünk hétköznapi párhuzamot."""
+        kept = [
+            h
+            for h in self.hits
+            if h.method != "lathato"
+            and not (h.method == "parhuzam" and self.themes.get(h.key, 0) < 2 and not self.card.get(h.key) and not self.own.get(h.key))
+        ]
+        turn = zlib.crc32(_reference(self.ctx.reference).encode("utf-8"))
+        return kept + [
+            _Hit(method, score, kind="", tags=_ANY, key=f"keves_kep:{method}", situation="keves_kep", turn=turn)
+            for method, score in zip(GENERAL_METHODS, (50, 38, 34))
+        ]
+
+    def _take_turns(self) -> None:
+        """Egy módszer két ötlete ne ugyanazzal a tanáccsal szóljon. A lelkész
+        szövegétől nem függ: a látható tanács írás közben nem cserélődik."""
+        passage = _reference(self.ctx.reference)
+        met: Counter[str] = Counter()
+        themes = list(lexicon()["tema"])
+        for hit in self.hits:
+            # A párhuzamok sora a kártyától is függ, ezért ott a téma dönt.
+            order = themes.index(hit.key) if hit.method == "parhuzam" else met[hit.method]
+            hit.turn = zlib.crc32(f"{passage}{hit.method}".encode("utf-8")) + order
+            met[hit.method] += 1
 
 
 # A lelkész saját szövegére vagy az indulásra szóló módszer példája a fogást
@@ -916,18 +1023,18 @@ def _pick_example(hit: _Hit, themes: list[str], used: set[str], seed: int) -> di
     return best[seed % len(best)]
 
 
-def _choose(ranked: list[_Hit]) -> list[_Hit]:
+def _choose(ranked: list[_Hit], per_method: int = PER_METHOD, at_least: int = MIN_IDEAS) -> list[_Hit]:
     """Módszerenként egy, majd még egy találat; ugyanaz a hely és szó csak
     egyszer. Ha kevés a módszer, a legjobb maradékok is jöhetnek."""
     chosen: list[_Hit] = []
     keys: set[str] = set()
-    for allowed in range(1, PER_METHOD + 1):
+    for allowed in range(1, per_method + 1):
         for hit in ranked:
             if hit.key not in keys and sum(h.method == hit.method for h in chosen) < allowed:
                 chosen.append(hit)
                 keys.add(hit.key)
     for hit in ranked:
-        if len(chosen) >= MIN_IDEAS:
+        if len(chosen) >= at_least:
             break
         if hit.key not in keys:
             chosen.append(hit)
@@ -943,13 +1050,22 @@ def _content_stems(text: str) -> set[str]:
     return {w[:5] for w in words if len(w) >= 5 and not w.startswith("szeretné")} - _COMMON_STEMS
 
 
+# Ezek a helyzetek a lelkész mostani szövegéből következnek.
+_FROM_THE_DRAFT = frozenset({"folytatas", "kesz", "kettozes", "sajat"})
+
+
 def _relate(hits: list[_Hit], reader: _Reader) -> set[int]:
     """Mely találatok kapcsolódnak ahhoz, amit a lelkész a kártyára írt:
     ugyanaz a dolog, mozdulat vagy fogalom, vagy közös tartalmi szó."""
     written = _content_stems(f"{reader.ctx.thought} {reader.ctx.spoken}")
+    started = {h.place for h in hits if h.method == "lanc" and h.situation == "folytatas"}
     out = set()
     for hit in hits:
-        if hit.kind in ("A gondolatodból", "A szövegedből") or hit.method == "fogalom" or any(reader.card.get(t) for t in hit.tags):
+        if hit.situation in _FROM_THE_DRAFT and hit.kind == "Az igéből":
+            # Ha a mozdulatsor már folytatható, a kimerevítés ne előzze meg.
+            hit.score += 10 * (hit.method != "kimerevites" or hit.place not in started)
+            out.add(id(hit))
+        elif hit.kind in ("A gondolatodból", "A szövegedből") or hit.method == "fogalom" or any(reader.card.get(t) for t in hit.tags):
             out.add(id(hit))
         elif written & _content_stems(f"{hit.anchor} {hit.first} {hit.second}"):
             hit.score += 10
@@ -962,15 +1078,18 @@ def suggest(ctx: IdeaContext) -> tuple[Idea, ...]:
     egymás után mindig más módszer következik, amíg van miből választani."""
     reader = _Reader(ctx)
     ideas = _passage_specific(ctx)
-    reference = re.sub(r"[\s.]", "", ctx.reference).replace("–", "-").replace("—", "-")  # „22,1–14” = „22, 1-14”
-    seed = zlib.crc32((reference + ctx.thought).encode("utf-8"))
+    seed = zlib.crc32((_reference(ctx.reference) + ctx.thought).encode("utf-8"))
     hits = reader.read()
+    few_images = reader.few_images
+    if few_images:
+        hits = reader.without_forced_images()
     related = _relate(hits, reader)
     ideas = [replace(i, related=any(reader.card.get(t) for t in lemmas(f"{i.advice} {i.example}"))) for i in ideas]
     for hit in hits:
         # Közel azonos pontszámnál igeszakaszonként más módszer kerüljön előre.
         hit.score += (zlib.crc32(hit.method.encode("utf-8")) ^ seed) % 7
-    chosen = _choose(sorted(hits, key=lambda h: -h.score))
+    ranked = sorted(hits, key=lambda h: -h.score)
+    chosen = _choose(ranked, per_method=1, at_least=0) if few_images else _choose(ranked)
     themes = [name for name, _n in (reader.themes + reader.card + reader.card + reader.own).most_common(6)]
     used = {idea.example for idea in ideas}
     for hit in chosen:
@@ -1008,6 +1127,13 @@ def current_version(idea: Idea, ideas: tuple[Idea, ...], ctx: IdeaContext) -> Id
     return replace(_build(hit, None), id=idea.id) if hit else None
 
 
+def told_again(variant: str, ctx: IdeaContext, idea: Idea) -> list[str]:
+    """A kártya mondatai, amelyeket a javasolt változat újra elmond (``draft.retold``)."""
+    verses = [v.text for v in ctx.verses]
+    index = next((n for n, v in enumerate(ctx.verses) if v.label and v.label == idea.place), None)
+    return draft.retold(variant, ctx.spoken, verses, index)
+
+
 # Ezeknél a kapaszkodó a motor saját összefoglalása, nem idézet.
 _DESCRIBED = frozenset({"nezopont", "motivum", "lathato", "lanc", "targy_utja", "ellentetpar", "kerdessor"})
 
@@ -1015,9 +1141,15 @@ _DESCRIBED = frozenset({"nezopont", "motivum", "lathato", "lanc", "targy_utja", 
 _WITH_DETAIL = frozenset({"elmarado", "valtozo", "targy_utja", "szo_es_hatas", "odafordulas"})
 
 
-def _advice(method: Mapping[str, Any], hit: _Hit) -> str:
+def _advice(method: Mapping[str, Any], hit: _Hit) -> tuple[str, bool]:
+    """(a tanács szövege, bibliai jelenetbe képzel-e bele valamit)"""
     special = method.get("szavak", {})
-    text = next((text for lemma, text in special.items() if lemma in hit.tags), method["tanacs"])
+    entry = next((text for lemma, text in special.items() if lemma in hit.tags), method["tanacs"])
+    if hit.situation:
+        entry = method["helyzet"][hit.situation]["tanacs"]
+    if isinstance(entry, list):
+        entry = entry[hit.turn % len(entry)]
+    text, imagined = (entry["szoveg"], entry["elkepzelt"]) if isinstance(entry, dict) else (entry, False)
     values = {
         "szo": hit.word,
         "Szo": _capital(hit.word),
@@ -1030,19 +1162,20 @@ def _advice(method: Mapping[str, Any], hit: _Hit) -> str:
         "Hely2": _capital(hit.where[1]),
     }
     # Egy menetben: a beillesztett bibliai szöveg nem lehet újra helyőrző.
-    return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), text)
+    return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), text), imagined
 
 
 def _build(hit: _Hit, example: Mapping[str, Any] | None) -> Idea:
     method = methods()[hit.method]
+    advice, imagined = _advice(method, hit)
     return Idea(
         id=f"{hit.method}:{hit.key}",
         method=hit.method,
-        title=method["cim"],
+        title=method["helyzet"][hit.situation].get("cim", method["cim"]) if hit.situation else method["cim"],
         anchor_kind=hit.kind,
         anchor=hit.anchor,
         place=hit.place,
-        advice=_advice(method, hit),
+        advice=advice,
         example=example["szoveg"] if example else "",
         example_kind="Elképzelt mai példa" if example else "",
         source=_source(method),
@@ -1050,8 +1183,10 @@ def _build(hit: _Hit, example: Mapping[str, Any] | None) -> Idea:
         quoted=hit.method not in _DESCRIBED,
         card=method["kartya"],
         detail=" / ".join(t for t in (hit.first, hit.second) if t and t != hit.anchor and hit.method in _WITH_DETAIL),
-        own=hit.kind not in ("Az igéből", "") or hit.method == "fogalom",
+        own=hit.kind not in ("Az igéből", "") or hit.method == "fogalom" or hit.situation in _FROM_THE_DRAFT,
         word=hit.word,
+        situation=hit.situation,
+        imagined=imagined,
     )
 
 

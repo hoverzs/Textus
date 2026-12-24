@@ -31,11 +31,11 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cutting_table_mentor_context import MentorRequest, VersePiece, sentence_spans
+from cutting_table_mentor_context import MentorRequest, VersePiece, _try_parse, _verse_label, sentence_spans
 from cutting_table_mentor_rules import STATUS_MISSING_SOURCE, STATUS_NEEDS_CHECK, VISIBLE_TEXT_FIELDS
 
 # Elutasítás
@@ -637,23 +637,6 @@ def _unsent_reference(text: str, request: MentorRequest) -> bool:
     return False
 
 
-_VERSE_LIST_RE = re.compile(
-    r"\b(\d+\.?(?:\s*(?:[-–,]|és|valamint)\s*(?:az?\s+)?\d+\.?)*)(?<=\.)\s*vers(?!eny|szak|láb|sor)"
-)
-
-
-def named_verses(text: str, request: MentorRequest) -> set[int]:
-    """Az idézőjeleken kívül megnevezett, ténylegesen átadott versek száma."""
-    plain = _outside_quotes(text)
-    named: set[int] = set()
-    for match in _VERSE_LIST_RE.finditer(plain):
-        for a, b in re.findall(r"(\d+)(?:\.?\s*[-–]\s*(\d+))?", match.group(1)):
-            named |= set(range(int(a), int(b or a) + 1))
-    for match in _PLAIN_REFERENCE_RE.finditer(plain):
-        named |= _reference_numbers(match.group(0), request) or set()
-    return named & {v.number for v in request.verses}
-
-
 def makes_bible_claim(answer: Mapping[str, Any], request: MentorRequest) -> bool:
     """A válasz a bibliai szövegről állít-e valamit: megnevezi, versre
     hivatkozik, vagy olyat idéz, ami csak az átadott versekben áll.
@@ -724,22 +707,89 @@ def review_visible_text(answer: Mapping[str, Any], request: MentorRequest) -> Te
     return TextReview(tuple(dict.fromkeys(problems)), tuple(notices), texts)
 
 
-def review_text(text: str, request: MentorRequest) -> tuple[str, tuple[str, ...]]:
-    """Egyetlen látható szöveg ellenőrzése a mentor válaszformája nélkül:
-    (megjeleníthető szöveg, hibakódok)."""
-    problems = [_check_quote(text, span, request)[0] for span in find_quotes(text)[0]]
-    if _unsent_reference(text, request):
-        problems.append(REFERENCE_UNSENT)
-    if any(_literal_claim_fails("", text[a:b], "", request) for a, b in sentence_spans(text)):
-        problems.append(LITERAL_CLAIM)
-    resolved, found, _count = resolve_ids(text, request)
-    return resolved, tuple(dict.fromkeys(p for p in (*problems, *found) if p))
+_PLAIN_RANGE_RE = re.compile(r"\b(\d+)\s*([-–])\s*(\d+\.\s*vers)")
 
 
-def quotes_scripture(text: str, request: MentorRequest) -> bool:
-    """Van-e a szövegben az átadott versekkel egyező idézet."""
-    verses = _verse_texts(request.verses)
-    return any(tokens(s.text) and _best_match(s.text, verses) == "exact" for s in find_quotes(text)[0])
+def _compact(text: str) -> str:
+    return re.sub(r"\s+", "", text).replace("–", "-").casefold()
+
+
+def _sub_outside_quotes(pattern: re.Pattern[str], replace: Callable[[re.Match[str]], str], text: str) -> str:
+    parts = _pieces_of(text, find_quotes(text)[0])
+    return "".join(text[a:b] if inside else pattern.sub(replace, text[a:b]) for a, b, inside in parts)
+
+
+def _plain_references(text: str, request: MentorRequest) -> str:
+    """Csak az ellenőrzéshez: ha a kiírt igehely („Ámós 5,21–24”) minden verse
+    átment, a versszáma áll a helyén. Minden más hivatkozás változatlan."""
+    labels = {v.label for v in request.verses}
+    own = _compact(" | ".join([*(p.text for p in request.pieces), *request.author_lines]))
+
+    def known(match: re.Match[str]) -> str:
+        parsed = _try_parse(match.group(0))
+        if parsed is None or parsed.verse_start is None:
+            return match.group(0)
+        first, last = parsed.verse_start, parsed.verse_end or parsed.verse_start
+        if first > last or any(_verse_label(parsed, n) not in labels for n in range(first, last + 1)):
+            return match.group(0)
+        return f"{first}.–{last}. vers"
+
+    text = _sub_outside_quotes(_PLAIN_REFERENCE_RE, known, text)
+
+    def both_ends(match: re.Match[str]) -> str:
+        # A „20–24. vers” eleje pont nélkül áll: így a tartomány mindkét vége látszik.
+        return match.group(0) if _compact(match.group(0)) in own else f"{match[1]}.{match[2]}{match[3]}"
+
+    return _sub_outside_quotes(_PLAIN_RANGE_RE, both_ends, text)
+
+
+# Mint a ``_PLAIN_REFERENCE_RE``, de a „20–24. vers” tartományt egyben látja.
+_SEEN_REFERENCE_RE = re.compile(
+    _PLAIN_REFERENCE_RE.pattern.split("|")[0] + r"|\b(?:\d+\.?\s*[-–]\s*)?\d+\.\s*vers(?!eny|szak|láb|sor)"
+)
+# „Lk 1,3: „…””, „a 3. versben ez áll: „…””: az idézet elé írt igehely
+_BEFORE_QUOTE_RE = re.compile(
+    r"(?:[bB][ae]n)?\)?\s*(?:(?:így|ez|ezt)\s+)?(?:áll|szól|mondja|olvassuk|olvasod)?\s*[:–—-]?\s*"
+)
+
+
+@dataclass(frozen=True)
+class Doubt:
+    """Pontatlan idézet vagy be nem töltött igehely helye a szövegben."""
+
+    start: int
+    end: int
+    code: str
+
+
+def doubtful_parts(text: str, request: MentorRequest) -> tuple[Doubt, ...]:
+    """Mit kell megjelölni egy szabad szövegű válaszban. A szöveget nem írja
+    át és nem utasítja el. Csak az ötletdoboz beszélgetése használja."""
+
+    def problem(value: str, index: int) -> str:
+        checked = _plain_references(value, request)
+        return _check_quote(checked, find_quotes(checked)[0][index], request)[0]
+
+    quotes = find_quotes(text)[0]
+    references = [
+        (a + m.start(), a + m.end(), m.group(0))
+        for a, b, inside in _pieces_of(text, quotes)
+        if not inside
+        for m in _SEEN_REFERENCE_RE.finditer(text[a:b])
+    ]
+    doubts = []
+    for index, span in enumerate(quotes):
+        code = problem(text, index)
+        named = next((r for _a, b, r in references if b <= span.start and _BEFORE_QUOTE_RE.fullmatch(text[b : span.start])), "")
+        if not code and named:
+            code = problem(f"{text[span.start : span.end]} ({named})", 0)
+        if code:
+            doubts.append(Doubt(span.start, span.end, code))
+    if all(d.code != QUOTE_UNSENT_VERSE for d in doubts):
+        doubts += [
+            Doubt(a, b, REFERENCE_UNSENT) for a, b, r in references if _unsent_reference(_plain_references(r, request), request)
+        ]
+    return tuple(sorted(doubts, key=lambda d: d.start))
 
 
 __all__ = [
@@ -759,13 +809,13 @@ __all__ = [
     "SIMILARITY_THRESHOLD",
     "SOURCE_WITHOUT_CLAIM",
     "TEXT_PROBLEMS",
+    "Doubt",
     "QuoteSpan",
     "TextReview",
+    "doubtful_parts",
     "find_quotes",
     "makes_bible_claim",
-    "quotes_scripture",
     "resolve_ids",
-    "review_text",
     "review_visible_text",
     "similarity",
     "tokens",
